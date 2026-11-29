@@ -1,96 +1,62 @@
 package com.rentech.app.ui.pemilik
 
-import androidx.annotation.DrawableRes
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.rentech.app.R
+import com.rentech.app.data.Barang
+import com.rentech.app.data.Pengguna
+import com.rentech.app.data.RentechApi
+import com.rentech.app.ui.komponen.GayaTombol
+import com.rentech.app.ui.komponen.PesanGalat
+import com.rentech.app.ui.komponen.Tombol
+import com.rentech.app.ui.komponen.rememberAksi
+import com.rentech.app.data.Pesanan
+import com.rentech.app.ui.komponen.AvatarUrl
+import com.rentech.app.ui.komponen.FotoKotak
 import com.rentech.app.ui.komponen.Ikon
+import com.rentech.app.ui.sewa.tanggalLengkap
+import com.rentech.app.ui.sewa.tanggalPendek
 import com.rentech.app.ui.theme.Primary
 import com.rentech.app.ui.theme.Teks
 import com.rentech.app.ui.theme.TextPrimary
 import com.rentech.app.ui.theme.TextSecondary
 
-enum class StatusPermintaan { Baru, Menunggu }
+/** Rentang sewa singkat, misalnya "12 Des – 15 Des · 3 hari". */
+fun rentangSingkat(p: Pesanan) = "${tanggalPendek(p.tanggalMulai)} – ${tanggalPendek(p.tanggalSelesai)} · ${p.hari} hari"
 
-data class Permintaan(
-    val id: Int,
-    val namaBarang: String,
-    @DrawableRes val fotoBarang: Int,
-    @DrawableRes val avatarPenyewa: Int,
-    val tanggalSingkat: String,
-    val tanggalLengkap: String,
-    val total: String,
-    val status: StatusPermintaan,
-)
+/** Rentang sewa lengkap, misalnya "Sab, 12 Des 2026 – Sel, 15 Des 2026 · 3 hari". */
+fun rentangPanjang(p: Pesanan) = "${tanggalLengkap(p.tanggalMulai)} – ${tanggalLengkap(p.tanggalSelesai)} · ${p.hari} hari"
 
-val contohPermintaan = listOf(
-    Permintaan(
-        1, "Kamera mirrorless full-frame", R.drawable.foto_kamera, R.drawable.avatar_3,
-        "12 – 15 Des 2026 · 3 hari", "Sab, 12 Des – Sel, 15 Des 2026 · 3 hari",
-        "Rp1.050.000", StatusPermintaan.Baru,
-    ),
-    Permintaan(
-        2, "Proyektor portabel", R.drawable.foto_proyektor, R.drawable.avatar_4,
-        "19 Des 2026 · 1 hari", "Sab, 19 Des 2026 · 1 hari",
-        "Rp120.000", StatusPermintaan.Menunggu,
-    ),
-)
-
+/** Foto barang persegi. [foto] berupa URL server, atau id drawable di @Preview. */
 @Composable
-fun FotoBarang(@DrawableRes foto: Int, ukuran: Dp, modifier: Modifier = Modifier) {
-    Image(
-        painterResource(foto),
-        contentDescription = null,
-        contentScale = ContentScale.Crop,
-        modifier = modifier
-            .size(ukuran)
-            .clip(RoundedCornerShape(13.dp)),
-    )
+fun FotoBarang(foto: Any?, ukuran: Dp, modifier: Modifier = Modifier) {
+    FotoKotak(foto, ukuran, modifier)
 }
 
+/** Nama penyewa dengan avatar; lencana centang hanya kalau identitasnya sudah diverifikasi. */
 @Composable
-fun Avatar(@DrawableRes foto: Int, ukuran: Dp, modifier: Modifier = Modifier) {
-    Image(
-        painterResource(foto),
-        contentDescription = null,
-        contentScale = ContentScale.Crop,
-        modifier = modifier
-            .size(ukuran)
-            .clip(CircleShape),
-    )
-}
-
-@Composable
-fun PenyewaTerverifikasi(@DrawableRes avatar: Int, ukuranAvatar: Dp, modifier: Modifier = Modifier) {
+fun BarisPenyewa(penyewa: Pengguna, ukuranAvatar: Dp, modifier: Modifier = Modifier) {
     Row(
         modifier,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Avatar(avatar, ukuranAvatar)
-        Text("Penyewa terverifikasi", style = Teks.Label, color = TextPrimary)
-        Ikon(R.drawable.ikon_verified_fill, Primary, ukuran = 16.dp)
+        AvatarUrl(penyewa.foto, penyewa.nama, ukuranAvatar)
+        Text(penyewa.nama, style = Teks.Label, color = TextPrimary)
+        if (penyewa.terverifikasi) Ikon(R.drawable.ikon_verified_fill, Primary, ukuran = 16.dp)
     }
 }
 
 @Composable
-fun RingkasBarang(@DrawableRes foto: Int, nama: String, keterangan: String) {
+fun RingkasBarang(foto: Any?, nama: String, keterangan: String) {
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(13.dp),
@@ -100,6 +66,40 @@ fun RingkasBarang(@DrawableRes foto: Int, nama: String, keterangan: String) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(nama, style = Teks.IsiTebal, color = TextPrimary)
             Text(keterangan, style = Teks.Keterangan, color = TextSecondary)
+        }
+    }
+}
+
+/** Data layar pemilik: barang miliknya dan pesanan yang masuk untuk barang itu. */
+data class DataPemilik(val barang: List<Barang>, val pesanan: List<Pesanan>) {
+    val baru: List<Pesanan> get() = pesanan.filter { it.status == "menunggu_pemilik" }
+    val berjalan: List<Pesanan> get() = pesanan.filter { it.status in setOf("diterima_pemilik", "berjalan") }
+    val selesai: List<Pesanan> get() = pesanan.filter { it.status in setOf("selesai", "ditolak_pemilik", "dibatalkan") }
+
+    /** Pesanan yang sedang memakai barang ini, kalau ada. */
+    fun sewaAktif(b: Barang): Pesanan? = berjalan.firstOrNull { it.barang.id == b.id }
+}
+
+/** Tombol Tolak dan Terima untuk pesanan baru. Setelah berhasil, [onBerubah] memuat ulang data. */
+@Composable
+fun TombolKeputusan(p: Pesanan, onBerubah: () -> Unit) {
+    val aksi = rememberAksi()
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PesanGalat(aksi.galat)
+        Row(horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+            Tombol(
+                "Tolak",
+                onClick = { aksi.jalankan({ RentechApi.tolakPesanan(p.id) }) { onBerubah() } },
+                gaya = GayaTombol.Garis,
+                tinggi = 44.dp,
+                aktif = !aksi.sibuk,
+            )
+            Tombol(
+                if (aksi.sibuk) "Memproses…" else "Terima",
+                onClick = { aksi.jalankan({ RentechApi.terimaPesanan(p.id) }) { onBerubah() } },
+                tinggi = 44.dp,
+                aktif = !aksi.sibuk,
+            )
         }
     }
 }

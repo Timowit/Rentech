@@ -23,7 +23,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.rentech.app.data.Pesanan
+import com.rentech.app.data.pratinjauBarang
+import com.rentech.app.data.pratinjauPesanan
+import com.rentech.app.data.rupiah
 import com.rentech.app.ui.komponen.GayaTombol
+import com.rentech.app.ui.komponen.Kosong
+import com.rentech.app.ui.komponen.KontenMuat
+import com.rentech.app.ui.komponen.Muat
+import com.rentech.app.ui.komponen.muatContoh
+import com.rentech.app.ui.komponen.Tombol
+import com.rentech.app.ui.theme.Success
+import com.rentech.app.ui.theme.SuccessContainer
+import com.rentech.app.ui.theme.SurfaceVariant
 import com.rentech.app.ui.komponen.Lencana
 import com.rentech.app.ui.komponen.NavigasiBawah
 import com.rentech.app.ui.komponen.Pemisah
@@ -44,11 +56,11 @@ import com.rentech.app.ui.theme.WarningContainer
 
 private val tabPermintaan = listOf("Baru", "Berjalan", "Selesai")
 
+/** E02. Pesanan masuk dari server, dikelompokkan Baru, Berjalan, Selesai. */
 @Composable
-fun PermintaanScreen(onPilihTab: (Int) -> Unit) {
+fun PermintaanScreen(data: Muat<DataPemilik>, onChat: (Pesanan) -> Unit, onPilihTab: (Int) -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val masuk = remember { mutableStateListOf(*contohPermintaan.toTypedArray()) }
-    val berjalan = remember { mutableStateListOf<Permintaan>() }
+    val d = data.data
 
     Column(Modifier.fillMaxSize().background(Background)) {
         Column(
@@ -64,20 +76,26 @@ fun PermintaanScreen(onPilihTab: (Int) -> Unit) {
                 pilihan = tabPermintaan,
                 terpilih = tab,
                 onPilih = { tab = it },
-                jumlah = listOf(masuk.size, berjalan.size.takeIf { it > 0 }, null),
+                jumlah = listOf(d?.baru?.size?.takeIf { it > 0 }, d?.berjalan?.size?.takeIf { it > 0 }, null),
             )
-            when (tab) {
-                0 -> if (masuk.isEmpty()) Kosong("Belum ada permintaan baru.") else masuk.forEach { p ->
-                    KartuPermintaan(
-                        p,
-                        onTolak = { masuk.remove(p) },
-                        onTerima = { masuk.remove(p); berjalan.add(p) },
-                    )
+            KontenMuat(data) { isi ->
+                val daftar = when (tab) {
+                    0 -> isi.baru
+                    1 -> isi.berjalan
+                    else -> isi.selesai
                 }
-                1 -> if (berjalan.isEmpty()) Kosong("Belum ada sewa yang berjalan.") else berjalan.forEach { p ->
-                    KartuPermintaan(p, onTolak = null, onTerima = null)
+                Column(verticalArrangement = Arrangement.spacedBy(21.dp)) {
+                    if (daftar.isEmpty()) {
+                        Kosong(
+                            when (tab) {
+                                0 -> "Belum ada permintaan baru"
+                                1 -> "Belum ada sewa yang berjalan"
+                                else -> "Sewa yang selesai akan muncul di sini"
+                            }
+                        )
+                    }
+                    daftar.forEach { p -> KartuPermintaan(p, onBerubah = data::ulang, onChat = { onChat(p) }) }
                 }
-                else -> Kosong("Sewa yang selesai akan muncul di sini.")
             }
         }
         NavigasiBawah(TabPemilik, terpilih = 2, onPilih = onPilihTab)
@@ -85,7 +103,7 @@ fun PermintaanScreen(onPilihTab: (Int) -> Unit) {
 }
 
 @Composable
-private fun KartuPermintaan(p: Permintaan, onTolak: (() -> Unit)?, onTerima: (() -> Unit)?) {
+private fun KartuPermintaan(p: Pesanan, onBerubah: () -> Unit, onChat: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -94,41 +112,43 @@ private fun KartuPermintaan(p: Permintaan, onTolak: (() -> Unit)?, onTerima: (()
         verticalArrangement = Arrangement.spacedBy(13.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            PenyewaTerverifikasi(p.avatarPenyewa, 32.dp, Modifier.weight(1f))
-            when {
-                onTerima == null -> Lencana("Berjalan", OnPrimaryContainer, PrimaryContainer)
-                p.status == StatusPermintaan.Baru -> Lencana("Baru", OnPrimaryContainer, PrimaryContainer)
-                else -> Lencana("Menunggu", Warning, WarningContainer)
+            BarisPenyewa(p.penyewa, 32.dp, Modifier.weight(1f))
+            when (p.status) {
+                "menunggu_pemilik" -> Lencana("Baru", OnPrimaryContainer, PrimaryContainer)
+                "diterima_pemilik" -> Lencana("Menunggu serah terima", Warning, WarningContainer)
+                "berjalan" -> Lencana("Berjalan", OnPrimaryContainer, PrimaryContainer)
+                "selesai" -> Lencana("Selesai", Success, SuccessContainer)
+                "ditolak_pemilik" -> Lencana("Kamu tolak", TextSecondary, SurfaceVariant)
+                else -> Lencana("Dibatalkan", TextSecondary, SurfaceVariant)
             }
         }
         Pemisah()
-        RingkasBarang(p.fotoBarang, p.namaBarang, p.tanggalLengkap)
+        RingkasBarang(p.barang.foto, p.barang.nama, rentangPanjang(p))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Kamu terima", style = Teks.Isi, color = TextSecondary)
-            Text(p.total, style = Teks.IsiTebal, color = TextPrimary)
+            Text("Biaya sewa", style = Teks.Isi, color = TextSecondary)
+            Text(rupiah(p.biayaSewa), style = Teks.IsiTebal, color = TextPrimary)
         }
-        if (onTolak != null && onTerima != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-                Tombol("Tolak", onClick = onTolak, gaya = GayaTombol.Garis, tinggi = 44.dp)
-                Tombol("Terima", onClick = onTerima, tinggi = 44.dp)
-            }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Pembayaran", style = Teks.Isi, color = TextSecondary)
+            Text(
+                when {
+                    p.tunai -> "Tunai saat serah terima"
+                    p.statusDana in setOf("ditahan", "diteruskan") -> "Transfer, dana ditahan Rentech"
+                    else -> "Transfer, menunggu bukti"
+                },
+                style = Teks.Isi,
+                color = TextPrimary,
+            )
+        }
+        if (p.status == "menunggu_pemilik") TombolKeputusan(p, onBerubah)
+        else if (p.status in setOf("diterima_pemilik", "berjalan")) {
+            Tombol("Chat penyewa", onClick = onChat, gaya = GayaTombol.Lembut, tinggi = 44.dp, modifier = Modifier.fillMaxWidth())
         }
     }
-}
-
-@Composable
-private fun Kosong(teks: String) {
-    Text(
-        teks,
-        style = Teks.Isi,
-        color = TextTertiary,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().padding(vertical = 34.dp),
-    )
 }
 
 @Preview(heightDp = 917, widthDp = 412)
 @Composable
 private fun PermintaanPreview() {
-    RentechTheme { PermintaanScreen({}) }
+    RentechTheme { PermintaanScreen(muatContoh(DataPemilik(pratinjauBarang, listOf(pratinjauPesanan))), {}, {}) }
 }

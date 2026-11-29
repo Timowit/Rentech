@@ -1,6 +1,5 @@
 package com.rentech.app.navigasi
 
-import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,7 +24,15 @@ import com.rentech.app.ui.pemilik.BerandaPemilikScreen
 import com.rentech.app.ui.pemilik.HargaKetersediaanScreen
 import com.rentech.app.ui.pemilik.PermintaanScreen
 import androidx.compose.runtime.LaunchedEffect
+import android.net.Uri
+import com.rentech.app.data.Akun
 import com.rentech.app.data.Barang
+import com.rentech.app.ui.pemilik.DataPemilik
+import com.rentech.app.ui.pemilik.DraftBarang
+import com.rentech.app.data.Sesi
+import com.rentech.app.ui.komponen.Hasil
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import com.rentech.app.data.Pengguna
 import com.rentech.app.data.Pesanan
 import com.rentech.app.data.RentechApi
@@ -66,7 +73,9 @@ object Rute {
     const val ONBOARDING = "onboarding"
     const val MASUK = "masuk"
     const val DAFTAR = "daftar"
-    const val OTP = "otp"
+    const val OTP = "otp?email={email}&hp={hp}"
+
+    fun otp(email: String, noHp: String) = "otp?email=${Uri.encode(email)}&hp=${Uri.encode(noHp)}"
     const val LUPA_SANDI = "lupa_sandi"
     const val ATUR_ULANG_SANDI = "atur_ulang_sandi"
     const val VERIFIKASI_IDENTITAS = "verifikasi_identitas"
@@ -143,11 +152,54 @@ fun RentechNavHost() {
         nav.navigate(Rute.CHAT)
     }
 
+    // Akun yang sedang masuk. null = belum masuk atau belum dimuat.
+    var akun by remember { mutableStateOf<Akun?>(null) }
+    val scope = rememberCoroutineScope()
+
+    /** Setelah masuk atau OTP: buka layar sesuai status verifikasi dan peran akun. */
+    fun lanjutkan(a: Akun) {
+        akun = a
+        peran = if (a.peranAktif == "pemilik") Peran.Pemilik else Peran.Penyewa
+        when (a.statusVerifikasi) {
+            "belum" -> nav.navigate(Rute.VERIFIKASI_IDENTITAS) { popUpTo(0) { inclusive = true } }
+            "ditolak" -> nav.navigate(Rute.VERIFIKASI_DITOLAK) { popUpTo(0) { inclusive = true } }
+            else -> nav.mulaiSebagai(peran)
+        }
+    }
+
+    val draftBarang = remember { DraftBarang() }
+
+    /** Barang milik akun ini dan pesanan yang masuk untuknya. */
+    suspend fun muatDataPemilik(): DataPemilik {
+        val a = akun ?: RentechApi.saya().also { akun = it }
+        return DataPemilik(RentechApi.profilPemilik(a.id).barang, RentechApi.pesananMasuk())
+    }
+
+    // Token ditolak server (kedaluwarsa atau dicabut): kembali ke layar Masuk.
+    LaunchedEffect(Unit) {
+        Sesi.keluarPaksa.collect {
+            akun = null
+            nav.navigate(Rute.MASUK) { popUpTo(0) { inclusive = true } }
+        }
+    }
+
     NavHost(navController = nav, startDestination = Rute.SPLASH) {
         composable(Rute.SPLASH) {
-            SplashScreen(onSelesai = {
-                nav.navigate(Rute.ONBOARDING) { popUpTo(Rute.SPLASH) { inclusive = true } }
-            })
+            // Sambil animasi berjalan, cek apakah token tersimpan masih berlaku.
+            val cek = rememberMuat { if (Sesi.token == null) null else RentechApi.saya() }
+            var animasiSelesai by remember { mutableStateOf(false) }
+            SplashScreen(onSelesai = { animasiSelesai = true })
+            LaunchedEffect(animasiSelesai, cek.hasil) {
+                if (!animasiSelesai) return@LaunchedEffect
+                when (val h = cek.hasil) {
+                    Hasil.Memuat -> {}
+                    is Hasil.Berhasil -> h.data?.let(::lanjutkan)
+                        ?: nav.navigate(Rute.ONBOARDING) { popUpTo(Rute.SPLASH) { inclusive = true } }
+                    // Server tidak terjangkau tapi token ada: buka beranda; layarnya menampilkan Coba lagi.
+                    is Hasil.Gagal -> if (Sesi.token != null) nav.mulaiSebagai(peran)
+                        else nav.navigate(Rute.MASUK) { popUpTo(Rute.SPLASH) { inclusive = true } }
+                }
+            }
         }
         composable(Rute.ONBOARDING) {
             OnboardingScreen(onSelesai = { dipilih ->
@@ -157,7 +209,7 @@ fun RentechNavHost() {
         }
         composable(Rute.MASUK) {
             MasukScreen(
-                onMasuk = { nav.mulaiSebagai(peran) },
+                onMasuk = ::lanjutkan,
                 onLupaSandi = { nav.navigate(Rute.LUPA_SANDI) },
                 onDaftar = { nav.navigate(Rute.DAFTAR) },
             )
@@ -165,15 +217,29 @@ fun RentechNavHost() {
         composable(Rute.DAFTAR) {
             DaftarScreen(
                 onKembali = { nav.popBackStack() },
-                onBuatAkun = { nav.navigate(Rute.OTP) },
+                onBuatAkun = { email, noHp -> nav.navigate(Rute.otp(email, noHp)) },
                 onMasuk = { nav.popBackStack(Rute.MASUK, inclusive = false) },
             )
         }
-        composable(Rute.OTP) {
+        composable(
+            Rute.OTP,
+            arguments = listOf(
+                navArgument("email") { type = NavType.StringType; defaultValue = "" },
+                navArgument("hp") { type = NavType.StringType; defaultValue = "" },
+            ),
+        ) { entri ->
             OtpScreen(
-                nomorHp = "0812 •••• 7890",
+                email = entri.arguments?.getString("email").orEmpty(),
+                nomorHp = entri.arguments?.getString("hp").orEmpty(),
                 onKembali = { nav.popBackStack() },
-                onVerifikasi = { nav.navigate(Rute.VERIFIKASI_IDENTITAS) },
+                onVerifikasi = { a ->
+                    // Peran yang dipilih di onboarding disimpan ke akun baru.
+                    if (peran == Peran.Pemilik && a.peranAktif != "pemilik") {
+                        scope.launch { lanjutkan(runCatching { RentechApi.gantiPeran("pemilik") }.getOrDefault(a)) }
+                    } else {
+                        lanjutkan(a)
+                    }
+                },
                 onGantiNomor = { nav.popBackStack() },
             )
         }
@@ -204,10 +270,7 @@ fun RentechNavHost() {
         }
         composable(Rute.VERIFIKASI_DITOLAK) {
             VerifikasiDitolakScreen(
-                alasan = listOf(
-                    "Foto KTP buram, nomor NIK tidak terbaca",
-                    "Wajah pada swafoto tertutup bayangan",
-                ),
+                alasan = akun?.alasanDitolak.orEmpty(),
                 onKirimUlang = { nav.navigate(Rute.VERIFIKASI_IDENTITAS) },
                 onHubungiTim = { nav.navigate(Rute.hubungiTim(verifikasiDitolak = true)) },
             )
@@ -389,7 +452,9 @@ fun RentechNavHost() {
         }
         composable(Rute.DAFTAR_TUNGGU) { DaftarTungguScreen() }
         composable(Rute.BERANDA_PEMILIK) {
+            val data = rememberMuat { muatDataPemilik() }
             BerandaPemilikScreen(
+                data = data,
                 onTambahBarang = { nav.navigate(Rute.TAMBAH_BARANG) },
                 onLihatPermintaan = { nav.bukaTabPemilik(2) },
                 onNotifikasi = { nav.navigate(Rute.NOTIFIKASI) },
@@ -397,42 +462,62 @@ fun RentechNavHost() {
             )
         }
         composable(Rute.TAMBAH_BARANG) {
+            val kategori = rememberMuat { RentechApi.kategori() }
             TambahBarangScreen(
+                draft = draftBarang,
+                kategori = kategori.data.orEmpty(),
                 onKembali = { nav.popBackStack() },
                 onLanjut = { nav.navigate(Rute.HARGA_BARANG) },
             )
         }
         composable(Rute.HARGA_BARANG) {
             HargaKetersediaanScreen(
+                draft = draftBarang,
                 onKembali = { nav.popBackStack() },
-                onTerbitkan = { nav.popBackStack(Rute.BERANDA_PEMILIK, inclusive = false) },
+                // Beranda pemilik dibuka ulang supaya barang baru langsung tampil.
+                onTerbit = { nav.bukaTabPemilik(0) },
             )
         }
         composable(Rute.PERMINTAAN) {
-            PermintaanScreen(onPilihTab = { nav.bukaTabPemilik(it) })
+            val data = rememberMuat { muatDataPemilik() }
+            PermintaanScreen(
+                data = data,
+                onChat = { p ->
+                    bukaChat(KonteksChat(p.barang, p.penyewa, keteranganPesanan(p), danaDitahan(p), dengan = p.penyewa.id))
+                },
+                onPilihTab = { nav.bukaTabPemilik(it) },
+            )
         }
         composable(Rute.PROFIL) {
+            val dataAkun = rememberMuat { RentechApi.saya().also { akun = it } }
             ProfilScreen(
+                akun = dataAkun,
                 peran = peran,
-                onGantiPeran = { baru ->
-                    peran = baru
-                    nav.mulaiSebagai(baru)
+                onGantiPeran = { a ->
+                    akun = a
+                    peran = if (a.peranAktif == "pemilik") Peran.Pemilik else Peran.Penyewa
+                    nav.mulaiSebagai(peran)
                 },
+                onRiwayat = { nav.navigate(Rute.SEWA_SAYA) },
+                onVerifikasi = { nav.navigate(Rute.VERIFIKASI_IDENTITAS) },
                 onBantuan = { nav.navigate(Rute.BANTUAN) },
                 onKeluar = {
+                    akun = null
                     nav.navigate(Rute.MASUK) { popUpTo(0) { inclusive = true } }
                 },
                 onPilihTab = { if (peran == Peran.Pemilik) nav.bukaTabPemilik(it) else nav.bukaTabPenyewa(it) },
             )
         }
         composable(Rute.NOTIFIKASI) {
+            val daftar = rememberMuat { RentechApi.notifikasi() }
             NotifikasiScreen(
+                daftar = daftar,
                 onKembali = { nav.popBackStack() },
                 onBuka = { tujuan ->
                     when (tujuan) {
-                        TujuanNotifikasi.SewaSaya -> nav.navigate(Rute.SEWA_SAYA)
-                        TujuanNotifikasi.Chat -> nav.navigate(Rute.SEWA_SAYA)
-                        TujuanNotifikasi.Ulasan -> nav.navigate(Rute.SEWA_SAYA)
+                        // Chat dan ulasan dibuka dari kartu pesanan, jadi semua tujuan mengarah ke daftar pesanan.
+                        TujuanNotifikasi.SewaSaya, TujuanNotifikasi.Chat, TujuanNotifikasi.Ulasan ->
+                            if (peran == Peran.Pemilik) nav.bukaTabPemilik(2) else nav.navigate(Rute.SEWA_SAYA)
                         TujuanNotifikasi.Tidak -> {}
                     }
                 },
@@ -447,7 +532,7 @@ fun RentechNavHost() {
                 onKembali = { nav.popBackStack() },
                 onKirimUlangKtp = { nav.navigate(Rute.VERIFIKASI_IDENTITAS) },
                 topikAwal = if (verifikasiDitolak) TopikBantuan.Verifikasi else null,
-                pesanAwal = if (verifikasiDitolak) "Verifikasi identitas saya ditolak, katanya foto KTP buram." else null,
+                pesanAwal = if (verifikasiDitolak) "Verifikasi identitas saya ditolak." else null,
             )
         }
         composable(Rute.BANTUAN) {

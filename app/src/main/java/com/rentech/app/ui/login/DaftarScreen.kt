@@ -23,6 +23,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.rentech.app.R
+import com.rentech.app.data.RentechApi
+import com.rentech.app.ui.komponen.PesanGalat
+import com.rentech.app.ui.komponen.rememberAksi
 import com.rentech.app.ui.komponen.BilahAtas
 import com.rentech.app.ui.komponen.Ikon
 import com.rentech.app.ui.komponen.IndikatorLangkah
@@ -42,19 +45,27 @@ import com.rentech.app.ui.theme.TextSecondary
 @Composable
 fun DaftarScreen(
     onKembali: () -> Unit,
-    onBuatAkun: () -> Unit,
+    /** Akun dibuat di server; lanjut ke OTP dengan email dan nomor HP yang diisi. */
+    onBuatAkun: (email: String, noHp: String) -> Unit,
     onMasuk: () -> Unit,
 ) {
     var nama by rememberSaveable { mutableStateOf("") }
     var hp by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
     var sandi by rememberSaveable { mutableStateOf("") }
-    var setuju by rememberSaveable { mutableStateOf(true) }
+    var setuju by rememberSaveable { mutableStateOf(false) }
+    val aksi = rememberAksi()
 
     KerangkaLayar(
         bilahAtas = { BilahAtas("Buat akun", onKembali) },
         bawah = {
-            Tombol("Buat akun", onClick = onBuatAkun, aktif = setuju, modifier = Modifier.fillMaxWidth())
+            PesanGalat(aksi.galat)
+            Tombol(
+                if (aksi.sibuk) "Membuat akun…" else "Buat akun",
+                onClick = { aksi.jalankan({ RentechApi.daftar(nama, email, hp, sandi) }) { onBuatAkun(email.trim(), hp.trim()) } },
+                aktif = setuju && !aksi.sibuk && nama.isNotBlank() && hp.isNotBlank() && email.isNotBlank() && sandi.length >= 8,
+                modifier = Modifier.fillMaxWidth(),
+            )
             Text(
                 "Sudah punya akun? Masuk",
                 style = Teks.Isi,
@@ -104,5 +115,5 @@ fun DaftarScreen(
 @Preview(heightDp = 917, widthDp = 412)
 @Composable
 private fun DaftarPreview() {
-    RentechTheme { DaftarScreen({}, {}, {}) }
+    RentechTheme { DaftarScreen({}, { _, _ -> }, {}) }
 }

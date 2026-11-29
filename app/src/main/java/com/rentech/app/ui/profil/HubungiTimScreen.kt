@@ -34,6 +34,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.rentech.app.R
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.rememberCoroutineScope
+import com.rentech.app.data.RentechApi
+import com.rentech.app.ui.komponen.PesanGalat
+import com.rentech.app.ui.komponen.pesanGagal
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.rentech.app.ui.chat.KolomPesan
 import com.rentech.app.ui.chat.Pesan
 import com.rentech.app.ui.komponen.Chip
@@ -54,8 +62,6 @@ import com.rentech.app.ui.theme.Teks
 import com.rentech.app.ui.theme.TextPrimary
 import com.rentech.app.ui.theme.TextSecondary
 import com.rentech.app.ui.theme.TextTertiary
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
 
 /** Topik bantuan beserta balasan pertama dari tim. Jawaban mengikuti alur di README. */
 enum class TopikBantuan(val label: String, val balasan: String) {
@@ -78,21 +84,15 @@ enum class TopikBantuan(val label: String, val balasan: String) {
     Lainnya("Lainnya", "Silakan ceritakan kendalamu, kami bantu sebisanya."),
 }
 
-private sealed interface Isi {
-    data class Gelembung(val pesan: Pesan) : Isi
-    data object KirimUlangKtp : Isi
-}
-
-private val formatJam = DateTimeFormatter.ofPattern("HH.mm")
-private fun sekarang() = LocalTime.now().format(formatJam)
-
 private const val SAPAAN = "Halo! Ceritakan kendalamu. Pilih topik supaya kami bisa langsung membantu."
-private const val TERIMA_PESAN = "Pesanmu sudah kami terima. Tim kami membalas di sini pada jam layanan."
+
+/** Jeda mengambil balasan baru dari tim selama layar terbuka. */
+private const val JEDA_MUAT_MS = 5_000L
 
 /**
- * Percakapan dengan tim Rentech.
- * [topikAwal] dan [pesanAwal] diisi bila layar dibuka dari masalah tertentu,
- * misalnya verifikasi identitas yang ditolak.
+ * G04. Percakapan dengan tim Rentech lewat tiket bantuan di server. Admin membalas dari dasbor.
+ * [topikAwal] dan [pesanAwal] mengisi topik dan kolom pesan bila layar dibuka dari masalah tertentu,
+ * misalnya verifikasi identitas yang ditolak. Tiket baru dibuat saat pengguna memilih topik atau mengirim pesan.
  */
 @Composable
 fun HubungiTimScreen(
@@ -102,37 +102,76 @@ fun HubungiTimScreen(
     pesanAwal: String? = null,
 ) {
     var topik by rememberSaveable { mutableStateOf(topikAwal) }
-    var draf by rememberSaveable { mutableStateOf("") }
-    val isi = remember {
-        mutableStateListOf<Isi>().apply {
-            if (topikAwal != null) {
-                val jam = sekarang()
-                add(Isi.Gelembung(Pesan(pesanAwal ?: topikAwal.label, jam, keluar = true)))
-                addAll(balasanUntuk(topikAwal, jam))
+    var draf by rememberSaveable { mutableStateOf(pesanAwal.orEmpty()) }
+    var tiketId by rememberSaveable { mutableStateOf<Int?>(null) }
+    val pesan = remember { mutableStateListOf<Pesan>() }
+    var galat by remember { mutableStateOf<String?>(null) }
+    var sibuk by remember { mutableStateOf(false) }
+    val daftar = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+
+    fun tambahkan(baru: List<Pesan>) {
+        pesan.addAll(baru.filter { b -> pesan.none { it.id == b.id } })
+    }
+
+    /** Jalankan [kerja] ke server; pesan gagal tampil di bawah percakapan. */
+    fun kirimKeServer(kerja: suspend () -> Unit) {
+        if (sibuk) return
+        sibuk = true
+        scope.launch {
+            try {
+                kerja()
+                galat = null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                galat = pesanGagal(e)
+            } finally {
+                sibuk = false
             }
         }
     }
-    val daftar = rememberLazyListState()
 
-    fun pilihTopik(t: TopikBantuan) {
-        if (topik == t) return
+    fun bukaTiket(t: TopikBantuan, teks: String?) = kirimKeServer {
+        val tiket = RentechApi.bukaTiket(t.name, teks)
         topik = t
-        val jam = sekarang()
-        isi.add(Isi.Gelembung(Pesan(t.label, jam, keluar = true)))
-        isi.addAll(balasanUntuk(t, jam))
+        tiketId = tiket.id
+        tambahkan(tiket.pesan)
+        draf = ""
     }
 
     fun kirim() {
         val bersih = draf.trim()
         if (bersih.isEmpty()) return
-        val jam = sekarang()
-        isi.add(Isi.Gelembung(Pesan(bersih, jam, keluar = true)))
-        isi.add(Isi.Gelembung(Pesan(TERIMA_PESAN, jam, keluar = false)))
-        draf = ""
+        val id = tiketId
+        if (id == null) {
+            bukaTiket(topik ?: TopikBantuan.Lainnya, bersih)
+        } else {
+            kirimKeServer {
+                RentechApi.kirimKeTim(id, bersih)
+                draf = ""
+                tambahkan(RentechApi.pesanTiket(id, pesan.lastOrNull()?.id ?: 0))
+            }
+        }
     }
 
-    LaunchedEffect(isi.size) {
-        if (isi.isNotEmpty()) daftar.animateScrollToItem(daftar.layoutInfo.totalItemsCount - 1)
+    // Selama tiket terbuka, ambil balasan tim tiap 5 detik. Layar ditutup = berhenti.
+    LaunchedEffect(tiketId) {
+        val id = tiketId ?: return@LaunchedEffect
+        while (true) {
+            try {
+                tambahkan(RentechApi.pesanTiket(id, pesan.lastOrNull()?.id ?: 0))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                galat = pesanGagal(e)
+            }
+            delay(JEDA_MUAT_MS)
+        }
+    }
+
+    LaunchedEffect(pesan.size) {
+        if (pesan.isNotEmpty()) daftar.animateScrollToItem(daftar.layoutInfo.totalItemsCount - 1)
     }
 
     Column(Modifier.fillMaxSize().background(Background).imePadding()) {
@@ -144,25 +183,23 @@ fun HubungiTimScreen(
             verticalArrangement = Arrangement.spacedBy(13.dp),
         ) {
             item { PenandaHari() }
-            item { Gelembung(Pesan(SAPAAN, "09.02", keluar = false)) }
+            item { Gelembung(Pesan(SAPAAN, "", keluar = false)) }
             item {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     TopikBantuan.entries.forEach { t ->
                         Chip(
                             t.label,
                             terpilih = topik == t,
-                            onClick = { pilihTopik(t) },
+                            // Satu percakapan satu topik. Setelah tiket dibuka, topik tidak bisa diganti.
+                            onClick = { if (tiketId == null) bukaTiket(t, draf.trim().takeIf { it.isNotEmpty() }) },
                             padding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                         )
                     }
                 }
             }
-            items(isi) { item ->
-                when (item) {
-                    is Isi.Gelembung -> Gelembung(item.pesan)
-                    Isi.KirimUlangKtp -> KartuKirimUlang(onKirimUlangKtp)
-                }
-            }
+            items(pesan, key = { it.id }) { Gelembung(it) }
+            if (tiketId != null && topik == TopikBantuan.Verifikasi) item { KartuKirimUlang(onKirimUlangKtp) }
+            galat?.let { item { PesanGalat(it) } }
             item {
                 KotakInfo(
                     R.drawable.ikon_lock,
@@ -176,11 +213,6 @@ fun HubungiTimScreen(
         }
         KolomPesan(draf, onUbah = { draf = it }, onKirim = ::kirim, petunjuk = "Ceritakan kendalamu…")
     }
-}
-
-private fun balasanUntuk(t: TopikBantuan, jam: String): List<Isi> = buildList {
-    add(Isi.Gelembung(Pesan(t.balasan, jam, keluar = false)))
-    if (t == TopikBantuan.Verifikasi) add(Isi.KirimUlangKtp)
 }
 
 @Composable
@@ -197,7 +229,7 @@ private fun BilahTim(onKembali: () -> Unit) {
         WadahIkon(R.drawable.ikon_support_agent, Primary, PrimaryContainer, ukuran = 40.dp, ukuranIkon = 22.dp, radius = 12.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("Tim Rentech", style = Teks.IsiTebal, color = TextPrimary)
-            Text("Membalas pukul 08.00–22.00", style = Teks.Keterangan, color = TextSecondary)
+            Text("Balasan tim muncul di sini", style = Teks.Keterangan, color = TextSecondary)
         }
     }
 }
@@ -237,7 +269,9 @@ private fun Gelembung(p: Pesan) {
             horizontalAlignment = Alignment.End,
         ) {
             Text(p.teks, style = Teks.Isi, color = if (p.keluar) OnPrimary else TextPrimary)
-            Text(p.waktu, style = Teks.Keterangan, color = if (p.keluar) OnPrimary.copy(alpha = 0.72f) else TextTertiary)
+            if (p.waktu.isNotEmpty()) {
+                Text(p.waktu, style = Teks.Keterangan, color = if (p.keluar) OnPrimary.copy(alpha = 0.72f) else TextTertiary)
+            }
         }
     }
 }
