@@ -24,7 +24,14 @@ import com.rentech.app.ui.notifikasi.TujuanNotifikasi
 import com.rentech.app.ui.pemilik.BerandaPemilikScreen
 import com.rentech.app.ui.pemilik.HargaKetersediaanScreen
 import com.rentech.app.ui.pemilik.PermintaanScreen
-import com.rentech.app.data.cariBarang
+import androidx.compose.runtime.LaunchedEffect
+import com.rentech.app.data.Barang
+import com.rentech.app.data.Pengguna
+import com.rentech.app.data.Pesanan
+import com.rentech.app.data.RentechApi
+import com.rentech.app.ui.komponen.LayarMuat
+import com.rentech.app.ui.komponen.rememberMuat
+import com.rentech.app.ui.sewa.tanggalLengkap
 import com.rentech.app.ui.jelajah.BerandaScreen
 import com.rentech.app.ui.jelajah.DaftarTungguScreen
 import com.rentech.app.ui.jelajah.DetailBarangScreen
@@ -42,12 +49,10 @@ import com.rentech.app.ui.sewa.MetodePembayaranScreen
 import com.rentech.app.ui.sewa.PilihTanggalScreen
 import com.rentech.app.ui.sewa.RingkasanSewaScreen
 import com.rentech.app.ui.sewa.SerahTerimaScreen
-import com.rentech.app.ui.sewa.rentangLengkap
 import com.rentech.app.ui.sewa.TransferScreen
 import com.rentech.app.ui.sewasaya.KonfirmasiTerimaScreen
 import com.rentech.app.ui.sewasaya.SewaSayaScreen
 import com.rentech.app.ui.sewasaya.UlasanScreen
-import com.rentech.app.ui.sewasaya.contohRiwayat
 import com.rentech.app.ui.profil.ProfilScreen
 import com.rentech.app.ui.onboarding.OnboardingScreen
 import com.rentech.app.ui.onboarding.Peran
@@ -78,19 +83,18 @@ object Rute {
     const val SEWA_SERAH = "sewa_serah_terima"
     const val SEWA_RINGKASAN = "sewa_ringkasan"
     const val SEWA_METODE = "sewa_metode"
-    const val SEWA_TRANSFER = "sewa_transfer"
+    const val SEWA_TRANSFER = "sewa_transfer?alur={alur}"
+
+    /** [alur] = true kalau dibuka langsung dari alur sewa, false kalau dari Sewa saya. */
+    fun sewaTransfer(alur: Boolean) = "sewa_transfer?alur=$alur"
     const val SEWA_MENUNGGU = "sewa_menunggu"
     const val SEWA_SAYA = "sewa_saya"
     const val KONFIRMASI_TERIMA = "konfirmasi_terima"
-    const val ULASAN = "ulasan/{indeks}"
-    const val CHAT = "chat/{id}?sewa={sewa}"
+    const val ULASAN = "ulasan"
+    const val CHAT = "chat"
     const val PROFIL_PEMILIK = "pemilik/{id}"
 
-    fun profilPemilik(id: Int) = "pemilik/$id"
-
-    fun chat(id: Int, sewa: Boolean) = "chat/$id?sewa=$sewa"
-
-    fun ulasan(indeks: Int) = "ulasan/$indeks"
+    fun profilPemilik(penggunaId: Int) = "pemilik/$penggunaId"
 
     fun detail(id: Int) = "barang/$id"
     fun pencarian(q: String = "") = "pencarian?q=${Uri.encode(q)}"
@@ -107,11 +111,37 @@ object Rute {
     fun hubungiTim(verifikasiDitolak: Boolean = false) = "hubungi_tim?verifikasi=$verifikasiDitolak"
 }
 
+/** Yang perlu diketahui layar chat: barang yang dibicarakan, lawan bicara, dan keterangan pesanan. */
+private data class KonteksChat(
+    val barang: Barang,
+    val lawan: Pengguna,
+    val keterangan: String,
+    val danaDitahan: Boolean?,
+    /** Id penyewa kalau yang membuka chat adalah pemilik. */
+    val dengan: Int? = null,
+)
+
+/** Keterangan pesanan di kartu chat, misalnya "Sab, 12 Des 2026 – Sel, 15 Des 2026". */
+private fun keteranganPesanan(p: Pesanan) = "${tanggalLengkap(p.tanggalMulai)} – ${tanggalLengkap(p.tanggalSelesai)}"
+
+private fun danaDitahan(p: Pesanan): Boolean = !p.tunai
+
 @Composable
 fun RentechNavHost() {
     val nav = rememberNavController()
     var peran by rememberSaveable { mutableStateOf(Peran.Penyewa) }
     val draft = remember { DraftSewa() }
+
+    // Data yang dibawa dari satu layar ke layar berikutnya. Kalau hilang (misalnya aplikasi dimatikan sistem),
+    // layar tujuan kembali ke layar sebelumnya.
+    var barangDilihat by remember { mutableStateOf<Barang?>(null) }
+    var pesananTerpilih by remember { mutableStateOf<Pesanan?>(null) }
+    var konteksChat by remember { mutableStateOf<KonteksChat?>(null) }
+
+    fun bukaChat(k: KonteksChat) {
+        konteksChat = k
+        nav.navigate(Rute.CHAT)
+    }
 
     NavHost(navController = nav, startDestination = Rute.SPLASH) {
         composable(Rute.SPLASH) {
@@ -183,7 +213,9 @@ fun RentechNavHost() {
             )
         }
         composable(Rute.BERANDA) {
+            val barang = rememberMuat { RentechApi.cariBarang() }
             BerandaScreen(
+                barang = barang,
                 onCari = { nav.navigate(Rute.pencarian()) },
                 onFilter = { nav.navigate(Rute.hasil("", bukaFilter = true)) },
                 onCaraKerja = { nav.navigate(Rute.PERLINDUNGAN) },
@@ -197,8 +229,10 @@ fun RentechNavHost() {
             Rute.PENCARIAN,
             arguments = listOf(navArgument("q") { type = NavType.StringType; defaultValue = "" }),
         ) { entri ->
+            val kategori = rememberMuat { RentechApi.kategori() }
             PencarianScreen(
                 kueriAwal = entri.arguments?.getString("q").orEmpty(),
+                kategori = kategori.data.orEmpty(),
                 onKembali = { nav.popBackStack() },
                 onCari = { nav.navigate(Rute.hasil(it)) },
                 onKategori = { nav.navigate(Rute.hasil(it)) },
@@ -212,8 +246,11 @@ fun RentechNavHost() {
             ),
         ) { entri ->
             val kueri = entri.arguments?.getString("q").orEmpty()
+            // Semua barang diambil sekali, lalu disaring di HP (nama, kategori, harga, jarak).
+            val semua = rememberMuat { RentechApi.cariBarang() }
             HasilPencarianScreen(
                 kueri = kueri,
+                semua = semua,
                 bukaFilter = entri.arguments?.getBoolean("filter") ?: false,
                 onKembali = { nav.popBackStack() },
                 onUbahKueri = {
@@ -224,28 +261,45 @@ fun RentechNavHost() {
             )
         }
         composable(Rute.DETAIL, arguments = listOf(navArgument("id") { type = NavType.IntType })) { entri ->
-            val barang = cariBarang(entri.arguments?.getInt("id") ?: 1)
-            DetailBarangScreen(
-                barang = barang,
+            val id = entri.arguments?.getInt("id") ?: 0
+            val muat = rememberMuat(id) { RentechApi.barang(id) }
+            LayarMuat(muat, onKembali = { nav.popBackStack() }) { barang ->
+                DetailBarangScreen(
+                    barang = barang,
+                    onKembali = { nav.popBackStack() },
+                    onPemilik = {
+                        barangDilihat = barang
+                        nav.navigate(Rute.profilPemilik(barang.pemilik.id))
+                    },
+                    onPerlindungan = { nav.navigate(Rute.PERLINDUNGAN) },
+                    onSewa = {
+                        draft.mulaiUntuk(barang)
+                        nav.navigate(Rute.SEWA_TANGGAL)
+                    },
+                )
+            }
+        }
+        composable(Rute.PROFIL_PEMILIK, arguments = listOf(navArgument("id") { type = NavType.IntType })) { entri ->
+            val id = entri.arguments?.getInt("id") ?: 0
+            val profil = rememberMuat(id) { RentechApi.profilPemilik(id) }
+            ProfilPemilikScreen(
+                profil = profil,
                 onKembali = { nav.popBackStack() },
-                onPemilik = { nav.navigate(Rute.profilPemilik(barang.id)) },
-                onPerlindungan = { nav.navigate(Rute.PERLINDUNGAN) },
-                onSewa = {
-                    draft.barangId = barang.id
-                    nav.navigate(Rute.SEWA_TANGGAL)
+                onBarang = { nav.navigate(Rute.detail(it.id)) },
+                onKirimPesan = {
+                    // Chat selalu tentang satu barang: barang yang tadi dilihat, atau barang pertama pemilik ini.
+                    val barang = barangDilihat?.takeIf { it.pemilik.id == id } ?: profil.data?.barang?.firstOrNull()
+                    if (barang != null) {
+                        bukaChat(KonteksChat(barang, barang.pemilik, "${barang.lokasi} · ${barang.jarak}".trim(' ', '·'), danaDitahan = null))
+                    }
                 },
             )
         }
-        composable(Rute.PROFIL_PEMILIK, arguments = listOf(navArgument("id") { type = NavType.IntType })) { entri ->
-            val barang = cariBarang(entri.arguments?.getInt("id") ?: 1)
-            ProfilPemilikScreen(
-                barang = barang,
-                onKembali = { nav.popBackStack() },
-                onBarang = { nav.navigate(Rute.detail(it.id)) },
-                onKirimPesan = { nav.navigate(Rute.chat(barang.id, sewa = false)) },
-            )
-        }
         composable(Rute.SEWA_TANGGAL) {
+            // Tanggal yang sudah dipesan orang lain. Kalau gagal dimuat, server tetap menolak tanggal bentrok (409).
+            LaunchedEffect(draft.barangId) {
+                draft.terpakai = runCatching { RentechApi.tanggalTerpakai(draft.barangId) }.getOrDefault(emptySet())
+            }
             PilihTanggalScreen(draft, onKembali = { nav.popBackStack() }, onLanjut = { nav.navigate(Rute.SEWA_SERAH) })
         }
         composable(Rute.SEWA_SERAH) {
@@ -258,11 +312,28 @@ fun RentechNavHost() {
             MetodePembayaranScreen(
                 draft,
                 onKembali = { nav.popBackStack() },
-                onLanjut = { if (draft.tunai) nav.selesaikanSewa() else nav.navigate(Rute.SEWA_TRANSFER) },
+                onPesananDibuat = { pesanan ->
+                    pesananTerpilih = pesanan
+                    if (pesanan.tunai) {
+                        nav.selesaikanSewa()
+                    } else {
+                        // Pesanan sudah ada di server: halaman alur sewa dibuang supaya tidak bisa memesan dua kali.
+                        nav.navigate(Rute.sewaTransfer(alur = true)) { popUpTo(Rute.BERANDA) }
+                    }
+                },
             )
         }
-        composable(Rute.SEWA_TRANSFER) {
-            TransferScreen(draft, onKembali = { nav.popBackStack() }, onKirim = { nav.selesaikanSewa() })
+        composable(
+            Rute.SEWA_TRANSFER,
+            arguments = listOf(navArgument("alur") { type = NavType.BoolType; defaultValue = true }),
+        ) { entri ->
+            val dariAlur = entri.arguments?.getBoolean("alur") ?: true
+            val pesanan = pesananTerpilih ?: return@composable KembaliOtomatis(nav)
+            TransferScreen(
+                pesanan,
+                onKembali = { nav.popBackStack() },
+                onTerkirim = { if (dariAlur) nav.selesaikanSewa() else nav.popBackStack() },
+            )
         }
         composable(Rute.SEWA_MENUNGGU) {
             MenungguKonfirmasiScreen(
@@ -272,46 +343,43 @@ fun RentechNavHost() {
             )
         }
         composable(Rute.SEWA_SAYA) {
+            val pesanan = rememberMuat { RentechApi.pesananSaya() }
             SewaSayaScreen(
-                draft,
-                onKonfirmasi = { nav.navigate(Rute.KONFIRMASI_TERIMA) },
-                onChat = { nav.navigate(Rute.chat(draft.barangId, sewa = true)) },
-                onUlas = { nav.navigate(Rute.ulasan(contohRiwayat.indexOf(it))) },
+                pesanan = pesanan,
+                onKirimBukti = {
+                    pesananTerpilih = it
+                    nav.navigate(Rute.sewaTransfer(alur = false))
+                },
+                onKonfirmasi = {
+                    pesananTerpilih = it
+                    nav.navigate(Rute.KONFIRMASI_TERIMA)
+                },
+                onChat = { bukaChat(KonteksChat(it.barang, it.barang.pemilik, keteranganPesanan(it), danaDitahan(it))) },
+                onUlas = {
+                    pesananTerpilih = it
+                    nav.navigate(Rute.ULASAN)
+                },
                 onPilihTab = { nav.bukaTabPenyewa(it) },
             )
         }
-        composable(
-            Rute.CHAT,
-            arguments = listOf(
-                navArgument("id") { type = NavType.IntType },
-                navArgument("sewa") { type = NavType.BoolType; defaultValue = false },
-            ),
-        ) { entri ->
-            val barang = cariBarang(entri.arguments?.getInt("id") ?: 1)
-            val sewa = entri.arguments?.getBoolean("sewa") ?: false
+        composable(Rute.CHAT) {
+            val k = konteksChat ?: return@composable KembaliOtomatis(nav)
             ChatPemilikScreen(
-                barang = barang,
-                keterangan = if (sewa) rentangLengkap(draft) else "${barang.lokasi} · ${barang.jarak}",
-                danaDitahan = if (sewa) !draft.tunai else null,
+                barang = k.barang,
+                lawan = k.lawan,
+                keterangan = k.keterangan,
+                danaDitahan = k.danaDitahan,
+                dengan = k.dengan,
                 onKembali = { nav.popBackStack() },
             )
         }
         composable(Rute.KONFIRMASI_TERIMA) {
-            KonfirmasiTerimaScreen(
-                draft,
-                onKembali = { nav.popBackStack() },
-                onKonfirmasi = {
-                    draft.diterima = true
-                    nav.popBackStack()
-                },
-            )
+            val pesanan = pesananTerpilih ?: return@composable KembaliOtomatis(nav)
+            KonfirmasiTerimaScreen(pesanan, onKembali = { nav.popBackStack() }, onSelesai = { nav.popBackStack() })
         }
-        composable(Rute.ULASAN, arguments = listOf(navArgument("indeks") { type = NavType.IntType })) { entri ->
-            UlasanScreen(
-                contohRiwayat[entri.arguments?.getInt("indeks") ?: 0],
-                onKembali = { nav.popBackStack() },
-                onKirim = { nav.popBackStack() },
-            )
+        composable(Rute.ULASAN) {
+            val pesanan = pesananTerpilih ?: return@composable KembaliOtomatis(nav)
+            UlasanScreen(pesanan, onKembali = { nav.popBackStack() }, onTerkirim = { nav.popBackStack() })
         }
         composable(Rute.PERLINDUNGAN) {
             PerlindunganScreen(
@@ -363,8 +431,8 @@ fun RentechNavHost() {
                 onBuka = { tujuan ->
                     when (tujuan) {
                         TujuanNotifikasi.SewaSaya -> nav.navigate(Rute.SEWA_SAYA)
-                        TujuanNotifikasi.Chat -> nav.navigate(Rute.chat(draft.barangId, sewa = true))
-                        TujuanNotifikasi.Ulasan -> nav.navigate(Rute.ulasan(0))
+                        TujuanNotifikasi.Chat -> nav.navigate(Rute.SEWA_SAYA)
+                        TujuanNotifikasi.Ulasan -> nav.navigate(Rute.SEWA_SAYA)
                         TujuanNotifikasi.Tidak -> {}
                     }
                 },
@@ -390,6 +458,12 @@ fun RentechNavHost() {
             )
         }
     }
+}
+
+/** Layar dibuka tanpa data yang dibutuhkannya (misalnya setelah aplikasi dimatikan sistem): kembali saja. */
+@Composable
+private fun KembaliOtomatis(nav: NavHostController) {
+    LaunchedEffect(Unit) { nav.popBackStack() }
 }
 
 /** Buka beranda sesuai peran dan buang riwayat sebelumnya (masuk, verifikasi, atau peran lama). */

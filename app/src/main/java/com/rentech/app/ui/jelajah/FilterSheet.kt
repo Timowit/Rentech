@@ -36,7 +36,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.dp
 import com.rentech.app.R
 import com.rentech.app.data.Barang
-import com.rentech.app.data.contohBarang
 import com.rentech.app.data.rupiah
 import com.rentech.app.ui.komponen.Chip
 import com.rentech.app.ui.komponen.GayaTombol
@@ -72,10 +71,11 @@ data class FilterCari(
         ).count { it }
 }
 
-private fun jarakKm(b: Barang) = b.jarak.removeSuffix(" km").replace(',', '.').toFloat()
+/** "1,2 km" → 1.2. Barang tanpa keterangan jarak dianggap dekat supaya tidak hilang dari hasil. */
+fun jarakKm(b: Barang): Float = b.jarak.removeSuffix(" km").replace(',', '.').toFloatOrNull() ?: 0f
 
-/** Barang yang cocok dengan kueri dan filter. Kondisi belum ada di data contoh, jadi belum ikut menyaring. */
-fun saringBarang(kueri: String, f: FilterCari): List<Barang> = contohBarang.filter { b ->
+/** Barang dari [semua] yang cocok dengan kueri dan filter. Kondisi barang belum disimpan server, jadi belum ikut menyaring. */
+fun saringBarang(semua: List<Barang>, kueri: String, f: FilterCari): List<Barang> = semua.filter { b ->
     val k = kueri.trim()
     (k.isEmpty() || b.nama.contains(k, true) || b.kategori.contains(k, true)) &&
         (f.kategori.isEmpty() || b.kategori in f.kategori) &&
@@ -85,9 +85,9 @@ fun saringBarang(kueri: String, f: FilterCari): List<Barang> = contohBarang.filt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FilterSheet(kueri: String, awal: FilterCari, onTutup: () -> Unit, onTerapkan: (FilterCari) -> Unit) {
+fun FilterSheet(semua: List<Barang>, kueri: String, awal: FilterCari, onTutup: () -> Unit, onTerapkan: (FilterCari) -> Unit) {
     var f by remember { mutableStateOf(awal) }
-    val jumlah = saringBarang(kueri, f).size
+    val jumlah = saringBarang(semua, kueri, f).size
     ModalBottomSheet(
         onDismissRequest = onTutup,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),

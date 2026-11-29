@@ -36,7 +36,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.rentech.app.R
 import com.rentech.app.data.Barang
-import com.rentech.app.data.contohBarang
+import com.rentech.app.data.pratinjauBarang
+import com.rentech.app.ui.komponen.KontenMuat
+import com.rentech.app.ui.komponen.Muat
+import com.rentech.app.ui.komponen.muatContoh
 import com.rentech.app.ui.komponen.Ikon
 import com.rentech.app.ui.komponen.NavigasiBawah
 import com.rentech.app.ui.komponen.TabPenyewa
@@ -67,6 +70,7 @@ private val kategoriBeranda = listOf(
 
 @Composable
 fun BerandaScreen(
+    barang: Muat<List<Barang>>,
     onCari: () -> Unit,
     onFilter: () -> Unit,
     onCaraKerja: () -> Unit,
@@ -104,12 +108,19 @@ fun BerandaScreen(
                         modifier = Modifier.alignByBaseline().clickable(onClick = onLihatSemua),
                     )
                 }
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 21.dp),
-                    horizontalArrangement = Arrangement.spacedBy(13.dp),
-                ) {
-                    items(contohBarang.take(6), key = { it.id }) { b ->
-                        KartuBarang(b, onClick = { onBarang(b) }, modifier = Modifier.width(178.dp))
+                KontenMuat(
+                    barang,
+                    kosong = { it.isEmpty() },
+                    judulKosong = "Belum ada barang yang disewakan",
+                    isiKosong = "Barang baru dari pemilik di sekitarmu akan muncul di sini.",
+                ) { daftar ->
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 21.dp),
+                        horizontalArrangement = Arrangement.spacedBy(13.dp),
+                    ) {
+                        items(daftar.take(6), key = { it.id }) { b ->
+                            KartuBarang(b, onClick = { onBarang(b) }, modifier = Modifier.width(178.dp))
+                        }
                     }
                 }
             }
@@ -284,5 +295,5 @@ fun AlasanAman(@DrawableRes ikon: Int, judul: String, isi: String, gayaIsi: Text
 @Preview(heightDp = 1525, widthDp = 412)
 @Composable
 private fun BerandaPreview() {
-    RentechTheme { BerandaScreen({}, {}, {}, {}, {}, {}, {}) }
+    RentechTheme { BerandaScreen(muatContoh(pratinjauBarang), {}, {}, {}, {}, {}, {}, {}) }
 }

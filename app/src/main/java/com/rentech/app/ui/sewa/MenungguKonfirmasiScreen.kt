@@ -27,16 +27,16 @@ import com.rentech.app.ui.theme.TextSecondary
 
 @Composable
 fun MenungguKonfirmasiScreen(draft: DraftSewa, onLihatPesanan: () -> Unit, onBeranda: () -> Unit) {
-    val judul = if (draft.tunai) "Pesanan terkirim" else "Pembayaran diterima"
+    val judul = if (draft.tunai) "Pesanan terkirim" else "Bukti transfer terkirim"
     val isi = if (draft.tunai) {
         "Sekarang menunggu pemilik menerima pesananmu. Bayar tunai ke pemilik saat serah terima setelah barang dicek."
     } else {
-        "Sekarang menunggu pemilik menerima pesananmu. Pemilik punya waktu 12 jam untuk membalas."
+        "Tim Rentech memeriksa bukti transfermu, dan pemilik akan menerima atau menolak pesanan. Kabarnya masuk ke notifikasi."
     }
     val jaminan = if (draft.tunai) {
-        "Jika pemilik menolak atau tidak membalas dalam 12 jam, pesanan dibatalkan otomatis tanpa biaya."
+        "Kalau pemilik menolak, pesanan dibatalkan tanpa biaya dan kamu dikabari lewat notifikasi."
     } else {
-        "Jika pemilik menolak atau tidak membalas, dana kembali penuh ke metode bayarmu secara otomatis."
+        "Dana ditahan Rentech dan baru diteruskan ke pemilik setelah kamu mengonfirmasi barang diterima."
     }
 
     KerangkaLayar(
@@ -72,5 +72,5 @@ fun MenungguKonfirmasiScreen(draft: DraftSewa, onLihatPesanan: () -> Unit, onBer
 @Preview(heightDp = 917, widthDp = 412)
 @Composable
 private fun MenungguPreview() {
-    RentechTheme { MenungguKonfirmasiScreen(DraftSewa(), {}, {}) }
+    RentechTheme { MenungguKonfirmasiScreen(draftPratinjau(), {}, {}) }
 }

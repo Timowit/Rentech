@@ -46,7 +46,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.rentech.app.R
-import com.rentech.app.data.kategoriBarang
 import com.rentech.app.ui.komponen.Chip
 import com.rentech.app.ui.komponen.Ikon
 import com.rentech.app.ui.theme.Background
@@ -74,15 +73,19 @@ private val daftarSaran = listOf(
     Saran("gimbal stabilizer", "Gimbal"),
 )
 
+/** Pencarian terakhir selama aplikasi terbuka. Mulai kosong: tidak ada riwayat karangan. */
+private val riwayatCari = mutableStateListOf<String>()
+
 @Composable
 fun PencarianScreen(
     kueriAwal: String,
+    kategori: List<String>,
     onKembali: () -> Unit,
     onCari: (String) -> Unit,
     onKategori: (String) -> Unit,
 ) {
     var kueri by rememberSaveable { mutableStateOf(kueriAwal) }
-    val terakhir = remember { mutableStateListOf("proyektor portabel", "drone lipat", "laptop 14 inci") }
+    val terakhir = riwayatCari
     val saran = kueri.trim().let { k ->
         if (k.isEmpty()) emptyList() else daftarSaran.filter { it.teks.contains(k, ignoreCase = true) }.take(5)
     }
@@ -153,13 +156,13 @@ fun PencarianScreen(
                     }
                 }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(13.dp)) {
+            if (kategori.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(13.dp)) {
                 Text("Jelajahi kategori", style = Teks.IsiTebal, color = TextPrimary)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    kategoriBarang.forEach { k -> Chip(k, terpilih = false, onClick = { onKategori(k) }) }
+                    kategori.forEach { k -> Chip(k, terpilih = false, onClick = { onKategori(k) }) }
                 }
             }
         }
@@ -275,5 +278,5 @@ fun KolomCari(
 @Preview(heightDp = 917, widthDp = 412)
 @Composable
 private fun PencarianPreview() {
-    RentechTheme { PencarianScreen("kam", {}, {}, {}) }
+    RentechTheme { PencarianScreen("kam", listOf("Kamera", "Laptop", "Proyektor"), {}, {}, {}) }
 }

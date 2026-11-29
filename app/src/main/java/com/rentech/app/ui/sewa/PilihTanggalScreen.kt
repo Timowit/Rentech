@@ -122,7 +122,7 @@ private fun SelTanggal(t: LocalDate?, draft: DraftSewa, hariIni: LocalDate, modi
         return
     }
     val lewat = t.isBefore(hariIni)
-    val terpakai = t in tanggalTidakTersedia
+    val terpakai = t in draft.terpakai
     val m = draft.mulai
     val s = draft.selesai
     val ujung = t == m || t == s
@@ -164,5 +164,5 @@ private fun Keterangan(warna: Color, label: String) {
 @Preview(heightDp = 917, widthDp = 412)
 @Composable
 private fun PilihTanggalPreview() {
-    RentechTheme { PilihTanggalScreen(DraftSewa(), {}, {}, hariIni = LocalDate.of(2026, 12, 9)) }
+    RentechTheme { PilihTanggalScreen(draftPratinjau(), {}, {}, hariIni = LocalDate.of(2026, 12, 9)) }
 }
