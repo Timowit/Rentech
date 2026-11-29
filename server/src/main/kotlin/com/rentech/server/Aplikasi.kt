@@ -15,6 +15,8 @@ import io.ktor.server.routing.routing
 import io.ktor.http.ContentType
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import com.rentech.server.admin.LayananAdmin
+import com.rentech.server.admin.rutAdmin
 import com.rentech.server.akun.pasangAuth
 import com.rentech.server.akun.rutAkun
 import com.rentech.server.db.buatDataSource
@@ -79,6 +81,7 @@ fun Application.modul(k: Konfigurasi, db: DataSource) {
         rutNotifikasi()
         rutBantuan(bantuan)
     }
+    rutAdmin(k, LayananAdmin(verifikasi, pesanan, bantuan, penyimpanan))
 }
 
 fun main() {
