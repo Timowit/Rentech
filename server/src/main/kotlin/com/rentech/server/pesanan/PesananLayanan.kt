@@ -73,6 +73,9 @@ data class PesananDto(
     val alasanBukti: String?,
 )
 
+/** Pesanan beserta path privat foto bukti transfernya, khusus dasbor admin. */
+data class BuktiAntreanDto(val pesanan: PesananDto, val fotoBukti: String)
+
 class PesananLayanan(private val penyimpanan: Penyimpanan, private val notifikasi: NotifikasiLayanan) {
 
     fun buat(penyewaId: Int, m: PesananMasuk): PesananDto {
@@ -141,6 +144,16 @@ class PesananLayanan(private val penyimpanan: Penyimpanan, private val notifikas
             }
         }
         return satu(pesananId)
+    }
+
+    /** Dipakai dasbor admin: pesanan yang bukti transfernya menunggu diperiksa, yang paling lama dulu. */
+    fun antreanBukti(): List<BuktiAntreanDto> {
+        val path = transaction {
+            Pesanan.select(Pesanan.id, Pesanan.buktiTransfer).where { Pesanan.statusDana eq "menunggu_cek" }
+                .associate { it[Pesanan.id].value to it[Pesanan.buktiTransfer] }
+        }
+        return daftar(Pesanan.statusDana eq "menunggu_cek").reversed()
+            .mapNotNull { p -> path[p.id]?.let { BuktiAntreanDto(p, it) } }
     }
 
     /** Dipakai dasbor admin. Sesuai: dana ditahan. Tidak sesuai: penyewa diminta mengirim ulang. */
