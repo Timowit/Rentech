@@ -100,7 +100,7 @@ a { color: var(--primary); }
 /* ---- Aksi ---- */
 .aksi { display: flex; gap: var(--s2); align-items: flex-start; flex-wrap: wrap; border-top: 1px solid var(--outline); padding-top: var(--s3); }
 .tombol {
-  font: 600 14px var(--judul); border-radius: 10px; padding: 0 var(--s3); min-height: 44px;
+  font: 600 14px var(--judul); border-radius: var(--radius); padding: 0 var(--s4); min-height: 55px;
   border: 1px solid transparent; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
   background: var(--surface); color: var(--text-1); border-color: var(--outline); list-style: none;
 }
@@ -109,8 +109,9 @@ a { color: var(--primary); }
 .tombol.utama { background: var(--primary); color: var(--on-primary); }
 .tombol.utama:hover { background: var(--on-primary-container); }
 .tombol.bahaya { background: var(--error); color: #fff; }
-.tombol.bahaya-garis { color: var(--error); border-color: var(--error-container); }
-.tombol.teks { border-color: transparent; color: var(--text-2); width: 100%; justify-content: flex-start; }
+.tombol.bahaya-garis { color: var(--error); border-color: var(--error); }
+.tombol.tonal { background: var(--primary-container); color: var(--on-primary-container); }
+.tombol.teks { border-color: transparent; color: var(--text-2); width: 100%; justify-content: flex-start; padding: 0 var(--s2); min-height: 44px; }
 .tombol.penuh { width: 100%; }
 .tombol:disabled { opacity: .45; cursor: not-allowed; }
 .tolak { flex: 1 1 320px; }
@@ -143,8 +144,8 @@ textarea { resize: vertical; min-height: 44px; }
 
 .percakapan { gap: 0; padding: 0; overflow: hidden; }
 .pesan { display: flex; flex-direction: column; gap: var(--s1); padding: var(--s3); max-height: 60vh; overflow-y: auto; background: var(--background); }
-.gelembung { max-width: 72%; align-self: flex-start; background: var(--surface); border: 1px solid var(--outline); border-radius: 13px 13px 13px 4px; padding: var(--s1) var(--s2); }
-.gelembung.keluar { align-self: flex-end; background: var(--primary); color: var(--on-primary); border-color: var(--primary); border-radius: 13px 13px 4px 13px; }
+.gelembung { max-width: 72%; align-self: flex-start; background: var(--surface); border: 1px solid var(--outline); border-radius: 21px 21px 21px 4px; padding: var(--s2) var(--s3); }
+.gelembung.keluar { align-self: flex-end; background: var(--primary); color: var(--on-primary); border-color: var(--primary); border-radius: 21px 21px 4px 21px; }
 .gelembung p { white-space: pre-wrap; overflow-wrap: anywhere; }
 .gelembung .jam { display: block; font-size: 12px; opacity: .7; margin-top: 2px; }
 .balas { display: flex; gap: var(--s1); padding: var(--s2); border-top: 1px solid var(--outline); background: var(--surface); align-items: flex-end; }
