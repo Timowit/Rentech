@@ -168,6 +168,9 @@ private fun KartuSewaAktif(
             when {
                 !p.tunai && p.statusDana == "belum" ->
                     Tombol("Kirim bukti transfer", onClick = { onKirimBukti(p) }, modifier = Modifier.weight(1f))
+                // Barang baru boleh dikonfirmasi setelah dana ditahan Rentech (server juga menolaknya).
+                !p.tunai && p.statusDana == "menunggu_cek" ->
+                    Tombol("Bukti sedang diperiksa", onClick = {}, modifier = Modifier.weight(1f), aktif = false)
                 p.status == "diterima_pemilik" ->
                     Tombol("Konfirmasi diterima", onClick = { onKonfirmasi(p) }, modifier = Modifier.weight(1f))
                 p.status == "berjalan" ->
