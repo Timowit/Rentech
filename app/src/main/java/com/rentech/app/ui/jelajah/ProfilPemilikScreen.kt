@@ -28,7 +28,6 @@ import com.rentech.app.ui.komponen.Ikon
 import com.rentech.app.ui.komponen.Lencana
 import com.rentech.app.ui.komponen.Tombol
 import com.rentech.app.ui.komponen.kartu
-import com.rentech.app.ui.pemilik.Avatar
 import com.rentech.app.ui.sewa.KerangkaSewa
 import com.rentech.app.ui.theme.RentechTheme
 import com.rentech.app.ui.theme.Success
