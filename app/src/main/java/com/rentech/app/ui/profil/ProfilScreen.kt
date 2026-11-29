@@ -27,6 +27,22 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.rentech.app.R
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.Color
+import com.rentech.app.data.Akun
+import com.rentech.app.data.RentechApi
+import com.rentech.app.data.pratinjauAkun
+import com.rentech.app.ui.komponen.AvatarUrl
+import com.rentech.app.ui.komponen.KontenMuat
+import com.rentech.app.ui.komponen.Muat
+import com.rentech.app.ui.komponen.PesanGalat
+import com.rentech.app.ui.komponen.muatContoh
+import com.rentech.app.ui.komponen.rememberAksi
+import com.rentech.app.ui.theme.ErrorContainer
+import com.rentech.app.ui.theme.SurfaceVariant
+import com.rentech.app.ui.theme.Warning
+import com.rentech.app.ui.theme.WarningContainer
+import kotlinx.coroutines.launch
 import com.rentech.app.ui.komponen.Ikon
 import com.rentech.app.ui.komponen.NavigasiBawah
 import com.rentech.app.ui.komponen.Pemisah
@@ -48,14 +64,20 @@ import com.rentech.app.ui.theme.TextPrimary
 import com.rentech.app.ui.theme.TextSecondary
 import com.rentech.app.ui.theme.TextTertiary
 
+/** G01. Profil dari server. Ganti peran disimpan ke akun, jadi aplikasi yang dibuka lagi tetap di peran itu. */
 @Composable
 fun ProfilScreen(
+    akun: Muat<Akun>,
     peran: Peran,
-    onGantiPeran: (Peran) -> Unit,
+    onGantiPeran: (Akun) -> Unit,
+    onRiwayat: () -> Unit,
+    onVerifikasi: () -> Unit,
     onBantuan: () -> Unit,
     onKeluar: () -> Unit,
     onPilihTab: (Int) -> Unit,
 ) {
+    val aksi = rememberAksi()
+    val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().background(Background)) {
         Column(
             Modifier
@@ -65,63 +87,62 @@ fun ProfilScreen(
                 .padding(PaddingValues(start = 21.dp, end = 21.dp, top = 34.dp, bottom = 21.dp)),
             verticalArrangement = Arrangement.spacedBy(21.dp),
         ) {
-            Column(
-                Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(13.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Image(
-                    painterResource(R.drawable.avatar_1),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(89.dp).clip(CircleShape),
-                )
-                Text("Nama kamu", style = Teks.Judul, color = TextPrimary)
-                Row(
-                    Modifier
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(SuccessContainer)
-                        .padding(start = 10.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Ikon(R.drawable.ikon_verified_fill, Success, ukuran = 16.dp)
-                    Text("Identitas terverifikasi", style = Teks.Label, color = Success)
+            KontenMuat(akun) { a ->
+                Column(verticalArrangement = Arrangement.spacedBy(21.dp)) {
+                    Column(
+                        Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(13.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        AvatarUrl(a.foto, a.nama, 89.dp)
+                        Text(a.nama, style = Teks.Judul, color = TextPrimary)
+                        Text(a.email, style = Teks.Keterangan, color = TextSecondary)
+                        LencanaVerifikasi(a.statusVerifikasi)
+                    }
+
+                    Column(
+                        Modifier.fillMaxWidth().kartu().padding(21.dp),
+                        verticalArrangement = Arrangement.spacedBy(13.dp),
+                    ) {
+                        Text("Peran aktif", style = Teks.IsiTebal, color = TextPrimary)
+                        Segmen(
+                            pilihan = listOf("Penyewa", "Pemilik"),
+                            terpilih = peran.ordinal,
+                            onPilih = { i ->
+                                val baru = if (i == 1) "pemilik" else "penyewa"
+                                if (baru != a.peranAktif) aksi.jalankan({ RentechApi.gantiPeran(baru) }, onGantiPeran)
+                            },
+                        )
+                        Text(
+                            if (aksi.sibuk) "Memindahkan peran…" else "Satu akun, dua peran. Pindah peran mengubah beranda dan menu bawah.",
+                            style = Teks.Keterangan,
+                            color = TextSecondary,
+                        )
+                        PesanGalat(aksi.galat)
+                    }
+
+                    Column(Modifier.fillMaxWidth().kartu().padding(horizontal = 21.dp, vertical = 5.dp)) {
+                        if (!a.terverifikasi && a.statusVerifikasi != "diperiksa") {
+                            BarisMenu(R.drawable.ikon_badge, "Verifikasi identitas", onVerifikasi)
+                            Pemisah()
+                        }
+                        BarisMenu(R.drawable.ikon_history, "Riwayat sewa", onRiwayat)
+                        Pemisah()
+                        BarisMenu(R.drawable.ikon_help, "Bantuan", onBantuan)
+                    }
                 }
-            }
-
-            Column(
-                Modifier.fillMaxWidth().kartu().padding(21.dp),
-                verticalArrangement = Arrangement.spacedBy(13.dp),
-            ) {
-                Text("Peran aktif", style = Teks.IsiTebal, color = TextPrimary)
-                Segmen(
-                    pilihan = listOf("Penyewa", "Pemilik"),
-                    terpilih = peran.ordinal,
-                    onPilih = { onGantiPeran(Peran.entries[it]) },
-                )
-                Text(
-                    "Satu akun, dua peran. Pindah peran mengubah beranda dan menu bawah.",
-                    style = Teks.Keterangan,
-                    color = TextSecondary,
-                )
-            }
-
-            Column(Modifier.fillMaxWidth().kartu().padding(horizontal = 21.dp, vertical = 5.dp)) {
-                BarisMenu(R.drawable.ikon_history, "Riwayat sewa") { }
-                Pemisah()
-                BarisMenu(R.drawable.ikon_credit_card, "Metode pembayaran") { }
-                Pemisah()
-                BarisMenu(R.drawable.ikon_help, "Bantuan", onBantuan)
-                Pemisah()
-                BarisMenu(R.drawable.ikon_settings, "Pengaturan") { }
             }
 
             Row(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(13.dp))
-                    .clickable(onClick = onKeluar)
+                    .clickable {
+                        scope.launch {
+                            RentechApi.keluar()
+                            onKeluar()
+                        }
+                    }
                     .padding(vertical = 13.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
@@ -137,6 +158,29 @@ fun ProfilScreen(
         )
     }
 }
+
+@Composable
+private fun LencanaVerifikasi(status: String) {
+    val (ikon, warna, latar, teks) = when (status) {
+        "terverifikasi" -> Empat(R.drawable.ikon_verified_fill, Success, SuccessContainer, "Identitas terverifikasi")
+        "diperiksa" -> Empat(R.drawable.ikon_schedule, Warning, WarningContainer, "Identitas sedang diperiksa")
+        "ditolak" -> Empat(R.drawable.ikon_info, Error, ErrorContainer, "Verifikasi belum berhasil")
+        else -> Empat(R.drawable.ikon_info, TextSecondary, SurfaceVariant, "Identitas belum diverifikasi")
+    }
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(13.dp))
+            .background(latar)
+            .padding(start = 10.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Ikon(ikon, warna, ukuran = 16.dp)
+        Text(teks, style = Teks.Label, color = warna)
+    }
+}
+
+private data class Empat(@DrawableRes val ikon: Int, val warna: Color, val latar: Color, val teks: String)
 
 @Composable
 private fun BarisMenu(@DrawableRes ikon: Int, label: String, onClick: () -> Unit) {
@@ -157,5 +201,5 @@ private fun BarisMenu(@DrawableRes ikon: Int, label: String, onClick: () -> Unit
 @Preview(heightDp = 917, widthDp = 412)
 @Composable
 private fun ProfilPreview() {
-    RentechTheme { ProfilScreen(Peran.Penyewa, {}, {}, {}, {}) }
+    RentechTheme { ProfilScreen(muatContoh(pratinjauAkun), Peran.Penyewa, {}, {}, {}, {}, {}, {}) }
 }

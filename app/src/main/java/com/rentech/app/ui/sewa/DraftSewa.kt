@@ -1,39 +1,53 @@
 package com.rentech.app.ui.sewa
 
 import androidx.compose.runtime.getValue
+import com.rentech.app.data.Pesanan
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.rentech.app.data.Barang
-import com.rentech.app.data.cariBarang
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
+// Sama dengan server (PesananLayanan.kt). Total akhir tetap dihitung server.
 const val BIAYA_LAYANAN = 25_000L
 const val BIAYA_ANTAR = 25_000L
 
-/** Hari yang sudah dipesan orang lain. Untuk sementara data contoh dari desain. */
-val tanggalTidakTersedia = setOf(
-    LocalDate.of(2026, 12, 20),
-    LocalDate.of(2026, 12, 21),
-    LocalDate.of(2026, 12, 22),
-)
-
 val slotWaktu = listOf("09.00–12.00", "13.00–16.00", "16.00–19.00")
 
-/** Pilihan penyewa selama alur sewa, dari pilih tanggal sampai pembayaran. */
-class DraftSewa(barangId: Int = 1) {
-    var barangId by mutableIntStateOf(barangId)
-    var mulai by mutableStateOf<LocalDate?>(LocalDate.of(2026, 12, 12))
-    var selesai by mutableStateOf<LocalDate?>(LocalDate.of(2026, 12, 15))
+/**
+ * Pilihan penyewa selama alur sewa, dari pilih tanggal sampai pembayaran.
+ * Dimulai lewat [mulaiUntuk] saat tombol Sewa ditekan di detail barang.
+ */
+class DraftSewa(barangAwal: Barang? = null) {
+    private var barangTerpilih by mutableStateOf(barangAwal)
+
+    /** Barang yang sedang disewa. Layar alur sewa hanya bisa dibuka setelah [mulaiUntuk]. */
+    val barang: Barang get() = barangTerpilih ?: error("Alur sewa dibuka tanpa memilih barang")
+    val barangId: Int get() = barang.id
+
+    /** Tanggal yang sudah dipesan orang lain, dari server. */
+    var terpakai by mutableStateOf<Set<LocalDate>>(emptySet())
+    var mulai by mutableStateOf<LocalDate?>(null)
+    var selesai by mutableStateOf<LocalDate?>(null)
     var diantar by mutableStateOf(false)
     var slot by mutableIntStateOf(0)
     var tunai by mutableStateOf(false)
 
-    /** Penyewa sudah mengonfirmasi barang diterima di layar serah terima. */
-    var diterima by mutableStateOf(false)
+    /** Pesanan yang sudah dibuat server. Setelah ada, total dan kode unik diambil dari sini. */
+    var pesanan by mutableStateOf<Pesanan?>(null)
 
-    val barang: Barang get() = cariBarang(barangId)
+    fun mulaiUntuk(b: Barang) {
+        barangTerpilih = b
+        terpakai = emptySet()
+        mulai = null
+        selesai = null
+        diantar = false
+        slot = 0
+        tunai = false
+        pesanan = null
+    }
+
     val hari: Long get() = if (mulai != null && selesai != null) ChronoUnit.DAYS.between(mulai, selesai) else 0
     val biayaSewa: Long get() = hari * barang.hargaPerHari
     val biayaAntar: Long get() = if (diantar) BIAYA_ANTAR else 0
@@ -51,7 +65,7 @@ class DraftSewa(barangId: Int = 1) {
     }
 
     private fun adaYangTerpakai(dari: LocalDate, sampai: LocalDate) =
-        tanggalTidakTersedia.any { !it.isBefore(dari) && !it.isAfter(sampai) }
+        terpakai.any { !it.isBefore(dari) && !it.isAfter(sampai) }
 }
 
 val singkatanHari = listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min")
@@ -84,4 +98,10 @@ fun rentangLengkap(d: DraftSewa): String {
     val s = d.selesai ?: return tanggalLengkap(m)
     val bulanMulai = if (m.month != s.month) " ${bulan(m)}" else ""
     return "${hari(m)}, ${m.dayOfMonth}$bulanMulai – ${hari(s)}, ${s.dayOfMonth} ${bulan(s)} ${s.year}"
+}
+
+/** Draft berisi barang dan tanggal contoh. Khusus @Preview. */
+fun draftPratinjau() = DraftSewa(com.rentech.app.data.pratinjauBarang.first()).apply {
+    mulai = LocalDate.of(2026, 12, 12)
+    selesai = LocalDate.of(2026, 12, 15)
 }

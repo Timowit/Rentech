@@ -30,6 +30,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.rentech.app.R
 import com.rentech.app.data.Barang
+import com.rentech.app.data.pratinjauBarang
+import com.rentech.app.ui.komponen.KontenMuat
+import com.rentech.app.ui.komponen.Muat
+import com.rentech.app.ui.komponen.muatContoh
 import com.rentech.app.ui.komponen.Chip
 import com.rentech.app.ui.komponen.Ikon
 import com.rentech.app.ui.theme.Background
@@ -46,6 +50,7 @@ private enum class Urutan(val label: String) { Terdekat("Terdekat"), Termurah("T
 @Composable
 fun HasilPencarianScreen(
     kueri: String,
+    semua: Muat<List<Barang>>,
     bukaFilter: Boolean,
     onKembali: () -> Unit,
     onUbahKueri: () -> Unit,
@@ -56,9 +61,10 @@ fun HasilPencarianScreen(
     var tersediaHariIni by rememberSaveable { mutableStateOf(true) }
     var urutan by rememberSaveable { mutableStateOf(Urutan.Terdekat) }
 
-    val hasil = saringBarang(kueri, filter).let { daftar ->
+    val daftarSemua = semua.data.orEmpty()
+    val hasil = saringBarang(daftarSemua, kueri, filter).let { daftar ->
         when (urutan) {
-            Urutan.Terdekat -> daftar.sortedBy { it.jarak.removeSuffix(" km").replace(',', '.').toFloat() }
+            Urutan.Terdekat -> daftar.sortedBy(::jarakKm)
             Urutan.Termurah -> daftar.sortedBy { it.hargaPerHari }
         }
     }
@@ -108,6 +114,7 @@ fun HasilPencarianScreen(
                 .padding(start = 21.dp, end = 21.dp, top = 8.dp, bottom = 34.dp),
             verticalArrangement = Arrangement.spacedBy(13.dp),
         ) {
+            KontenMuat(semua) { _ ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "${hasil.size} barang di sekitar Jakarta Selatan",
@@ -141,11 +148,13 @@ fun HasilPencarianScreen(
                     if (baris.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
+            }
         }
     }
 
     if (tampilFilter) {
         FilterSheet(
+            semua = daftarSemua,
             kueri = kueri,
             awal = filter,
             onTutup = { tampilFilter = false },
@@ -157,5 +166,5 @@ fun HasilPencarianScreen(
 @Preview(heightDp = 928, widthDp = 412)
 @Composable
 private fun HasilPreview() {
-    RentechTheme { HasilPencarianScreen("", false, {}, {}, {}) }
+    RentechTheme { HasilPencarianScreen("", muatContoh(pratinjauBarang), false, {}, {}, {}) }
 }

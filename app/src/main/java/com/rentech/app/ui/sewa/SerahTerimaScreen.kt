@@ -71,7 +71,7 @@ fun SerahTerimaScreen(draft: DraftSewa, onKembali: () -> Unit, onLanjut: () -> U
         ) {
             Ikon(R.drawable.ikon_location_on, Primary, ukuran = 22.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("Area Kemang, ${draft.barang.lokasi}", style = Teks.IsiTebal, color = TextPrimary)
+                Text("Sekitar ${draft.barang.lokasi.ifBlank { "lokasi pemilik" }}", style = Teks.IsiTebal, color = TextPrimary)
                 Text(
                     "Alamat lengkap dibagikan setelah pemilik menerima pesanan.",
                     style = Teks.Keterangan,
@@ -104,7 +104,7 @@ private fun PetaPerkiraan() {
     ) {
         Image(
             painterResource(R.drawable.peta_kemang),
-            contentDescription = "Peta area Kemang",
+            contentDescription = "Peta perkiraan area",
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
         )
@@ -133,5 +133,5 @@ private fun PetaPerkiraan() {
 @Preview(heightDp = 917, widthDp = 412)
 @Composable
 private fun SerahTerimaPreview() {
-    RentechTheme { SerahTerimaScreen(DraftSewa(), {}, {}) }
+    RentechTheme { SerahTerimaScreen(draftPratinjau(), {}, {}) }
 }

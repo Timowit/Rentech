@@ -36,6 +36,25 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.rentech.app.R
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import com.rentech.app.data.RentechApi
+import com.rentech.app.data.bacaFotoUntukUnggah
+import com.rentech.app.data.rupiah
+import com.rentech.app.ui.komponen.FotoUrl
+import com.rentech.app.ui.komponen.PesanGalat
+import com.rentech.app.ui.komponen.rememberAksi
 import com.rentech.app.ui.komponen.BilahAksi
 import com.rentech.app.ui.komponen.BilahAtas
 import com.rentech.app.ui.komponen.Chip
@@ -61,14 +80,41 @@ import com.rentech.app.ui.theme.TextTertiary
 private val pilihanKondisi = listOf("Baru", "Sangat baik", "Baik")
 private const val BATAS_DESKRIPSI = 500
 
+/** Sama dengan BATAS_JUMLAH_FILE di server. */
+private const val MAKS_FOTO = 6
+
+/** Isian "Tambah barang" yang dibawa dari langkah 1 (foto dan info) ke langkah 2 (harga). */
+@Stable
+class DraftBarang {
+    /** Uri foto dari galeri. Foto pertama jadi sampul. */
+    val foto = mutableStateListOf<String>()
+    var nama by mutableStateOf("")
+    var kategori by mutableStateOf("")
+    var kondisi by mutableIntStateOf(1)
+    var deskripsi by mutableStateOf("")
+    var harga by mutableStateOf("")
+    var deposit by mutableStateOf("")
+
+    val langkah1Lengkap: Boolean get() = foto.isNotEmpty() && nama.isNotBlank() && kategori.isNotBlank()
+    val hargaAngka: Long? get() = harga.toLongOrNull()?.takeIf { it > 0 }
+
+    /** Kondisi ditulis di depan kelengkapan, misalnya "Kondisi sangat baik. Baterai dua, tas." */
+    val kelengkapan: String
+        get() = listOf("Kondisi ${pilihanKondisi[kondisi].lowercase()}", deskripsi.trim())
+            .filter { it.isNotEmpty() }.joinToString(". ")
+
+    fun kosongkan() {
+        foto.clear(); nama = ""; kategori = ""; kondisi = 1; deskripsi = ""; harga = ""; deposit = ""
+    }
+}
+
 /** Kerangka dua langkah "Tambah barang": bilah atas, isi bergulir, dan bilah aksi di bawah. */
 @Composable
 private fun KerangkaTambahBarang(
     judul: String,
     langkah: Int,
-    teksTombol: String,
     onKembali: () -> Unit,
-    onLanjut: () -> Unit,
+    aksi: @Composable () -> Unit,
     isi: @Composable () -> Unit,
 ) {
     Column(Modifier.fillMaxSize().background(Background).imePadding()) {
@@ -83,18 +129,25 @@ private fun KerangkaTambahBarang(
             IndikatorLangkah(langkah = langkah, total = 2)
             isi()
         }
-        BilahAksi { Tombol(teksTombol, onClick = onLanjut, modifier = Modifier.fillMaxWidth()) }
+        BilahAksi { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { aksi() } }
     }
 }
 
+/** E03 langkah 1. [kategori] diambil dari server, jadi pemilik memilih dari daftar yang sama dengan pencarian. */
 @Composable
-fun TambahBarangScreen(onKembali: () -> Unit, onLanjut: () -> Unit) {
-    var nama by rememberSaveable { mutableStateOf("") }
-    var kategori by rememberSaveable { mutableStateOf("") }
-    var kondisi by rememberSaveable { mutableStateOf(1) }
-    var deskripsi by rememberSaveable { mutableStateOf("") }
+fun TambahBarangScreen(draft: DraftBarang, kategori: List<String>, onKembali: () -> Unit, onLanjut: () -> Unit) {
+    val pilihFoto = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(MAKS_FOTO),
+    ) { uri: List<Uri> ->
+        uri.forEach { if (draft.foto.size < MAKS_FOTO) draft.foto.add(it.toString()) }
+    }
 
-    KerangkaTambahBarang("Tambah barang", 1, "Lanjut ke harga", onKembali, onLanjut) {
+    KerangkaTambahBarang(
+        "Tambah barang", 1, onKembali,
+        aksi = {
+            Tombol("Lanjut ke harga", onClick = onLanjut, aktif = draft.langkah1Lengkap, modifier = Modifier.fillMaxWidth())
+        },
+    ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Ceritakan barangmu", style = Teks.Judul, color = TextPrimary)
             Text(
@@ -107,44 +160,55 @@ fun TambahBarangScreen(onKembali: () -> Unit, onLanjut: () -> Unit) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Foto barang", style = Teks.Label, color = TextPrimary)
-                Text("1/6", style = Teks.Keterangan, color = TextTertiary)
+                Text("${draft.foto.size}/$MAKS_FOTO", style = Teks.Keterangan, color = TextTertiary)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-                Box(Modifier.size(114.dp).clip(RoundedCornerShape(18.dp))) {
-                    Image(
-                        painterResource(R.drawable.foto_drone),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    Text(
-                        "Sampul",
-                        style = Teks.Keterangan,
-                        color = OnPrimary,
-                        modifier = Modifier
-                            .padding(8.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Primary)
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
-                    )
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+                draft.foto.forEachIndexed { i, uri ->
+                    Box(
+                        Modifier
+                            .size(114.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable { draft.foto.removeAt(i) },
+                    ) {
+                        FotoUrl(uri, Modifier.fillMaxSize())
+                        if (i == 0) {
+                            Text(
+                                "Sampul",
+                                style = Teks.Keterangan,
+                                color = OnPrimary,
+                                modifier = Modifier
+                                    .padding(8.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Primary)
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
+                        Box(
+                            Modifier.align(Alignment.TopEnd).padding(8.dp).size(24.dp).clip(CircleShape).background(Color(0x8C121726)),
+                            contentAlignment = Alignment.Center,
+                        ) { Ikon(R.drawable.ikon_close, OnPrimary, ukuran = 14.dp) }
+                    }
                 }
-                SlotFoto(utama = true)
-                SlotFoto(utama = false)
+                if (draft.foto.size < MAKS_FOTO) {
+                    SlotFoto(utama = draft.foto.isEmpty()) {
+                        pilihFoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }
+                }
             }
+            if (draft.foto.isNotEmpty()) Text("Ketuk foto untuk menghapus.", style = Teks.Keterangan, color = TextTertiary)
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(21.dp)) {
-            KolomIsian("Nama barang", nama, { nama = it }, "Drone lipat 4K")
-            KolomIsian("Kategori", kategori, { kategori = it }, "Drone")
+            KolomIsian("Nama barang", draft.nama, { draft.nama = it }, "Contoh: Drone lipat 4K")
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Kondisi", style = Teks.Label, color = TextPrimary)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    pilihanKondisi.forEachIndexed { i, label ->
+                Text("Kategori", style = Teks.Label, color = TextPrimary)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    kategori.forEach { k ->
                         Chip(
-                            label,
-                            terpilih = i == kondisi,
-                            onClick = { kondisi = i },
+                            k,
+                            terpilih = k == draft.kategori,
+                            onClick = { draft.kategori = k },
                             padding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                         )
                     }
@@ -152,10 +216,24 @@ fun TambahBarangScreen(onKembali: () -> Unit, onLanjut: () -> Unit) {
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Deskripsi", style = Teks.Label, color = TextPrimary)
+                Text("Kondisi", style = Teks.Label, color = TextPrimary)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pilihanKondisi.forEachIndexed { i, label ->
+                        Chip(
+                            label,
+                            terpilih = i == draft.kondisi,
+                            onClick = { draft.kondisi = i },
+                            padding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                        )
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Kelengkapan dan catatan", style = Teks.Label, color = TextPrimary)
                 BasicTextField(
-                    value = deskripsi,
-                    onValueChange = { deskripsi = it.take(BATAS_DESKRIPSI) },
+                    value = draft.deskripsi,
+                    onValueChange = { draft.deskripsi = it.take(BATAS_DESKRIPSI) },
                     textStyle = Teks.Isi.copy(color = TextPrimary),
                     cursorBrush = SolidColor(Primary),
                     decorationBox = { kolom ->
@@ -166,7 +244,7 @@ fun TambahBarangScreen(onKembali: () -> Unit, onLanjut: () -> Unit) {
                                 .kartu(radius = 18.dp)
                                 .padding(horizontal = 18.dp, vertical = 16.dp),
                         ) {
-                            if (deskripsi.isEmpty()) {
+                            if (draft.deskripsi.isEmpty()) {
                                 Text(
                                     "Isi kelengkapan, kondisi, dan hal yang perlu diketahui penyewa.",
                                     style = Teks.Isi,
@@ -178,7 +256,7 @@ fun TambahBarangScreen(onKembali: () -> Unit, onLanjut: () -> Unit) {
                     },
                 )
                 Text(
-                    "${deskripsi.length}/$BATAS_DESKRIPSI",
+                    "${draft.deskripsi.length}/$BATAS_DESKRIPSI",
                     style = Teks.Keterangan,
                     color = TextTertiary,
                     modifier = Modifier.align(Alignment.End),
@@ -189,7 +267,7 @@ fun TambahBarangScreen(onKembali: () -> Unit, onLanjut: () -> Unit) {
 }
 
 @Composable
-private fun SlotFoto(utama: Boolean) {
+private fun SlotFoto(utama: Boolean, onClick: () -> Unit) {
     val bentuk = RoundedCornerShape(18.dp)
     Column(
         Modifier
@@ -197,7 +275,7 @@ private fun SlotFoto(utama: Boolean) {
             .clip(bentuk)
             .background(if (utama) PrimaryContainer else Surface)
             .border(1.5.dp, if (utama) Primary else Outline, bentuk)
-            .clickable { },
+            .clickable(onClick = onClick),
         verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -206,39 +284,56 @@ private fun SlotFoto(utama: Boolean) {
     }
 }
 
+/** E03 langkah 2. Foto diperkecil di HP, lalu barang dikirim ke server dan langsung terbit. */
 @Composable
-fun HargaKetersediaanScreen(onKembali: () -> Unit, onTerbitkan: () -> Unit) {
-    var tersedia by rememberSaveable { mutableStateOf(true) }
-    var serahLangsung by rememberSaveable { mutableStateOf(true) }
+fun HargaKetersediaanScreen(draft: DraftBarang, onKembali: () -> Unit, onTerbit: () -> Unit) {
+    val context = LocalContext.current
+    val aksi = rememberAksi()
+    val harga = draft.hargaAngka
 
-    KerangkaTambahBarang("Harga dan ketersediaan", 2, "Terbitkan barang", onKembali, onTerbitkan) {
+    KerangkaTambahBarang(
+        "Harga dan deposit", 2, onKembali,
+        aksi = {
+            PesanGalat(aksi.galat)
+            Tombol(
+                if (aksi.sibuk) "Menerbitkan…" else "Terbitkan barang",
+                onClick = {
+                    aksi.jalankan({
+                        val foto = draft.foto.map { bacaFotoUntukUnggah(context, Uri.parse(it)) }
+                        RentechApi.tambahBarang(
+                            draft.nama, draft.kategori, harga ?: 0, draft.deposit.toLongOrNull() ?: 0,
+                            draft.kelengkapan, foto,
+                        )
+                    }) {
+                        draft.kosongkan()
+                        onTerbit()
+                    }
+                },
+                aktif = harga != null && !aksi.sibuk,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+    ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Atur harga dan deposit", style = Teks.Judul, color = TextPrimary)
-            Text("Kamu bisa mengubahnya kapan saja dari halaman barang.", style = Teks.Isi, color = TextSecondary)
+            Text("Penyewa melihat harga ini di halaman barang.", style = Teks.Isi, color = TextSecondary)
         }
 
         Column(
             Modifier.fillMaxWidth().kartu().padding(21.dp),
-            verticalArrangement = Arrangement.spacedBy(13.dp),
+            verticalArrangement = Arrangement.spacedBy(21.dp),
         ) {
-            Text("Harga per hari", style = Teks.Label, color = TextSecondary)
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.Bottom) {
-                Text("Rp200.000", style = Teks.Display, color = TextPrimary, modifier = Modifier.alignByBaseline())
-                Text("/hari", style = Teks.Isi, color = TextTertiary, modifier = Modifier.alignByBaseline())
-            }
+            KolomIsian(
+                "Harga per hari (Rp)", draft.harga, { draft.harga = it.filter(Char::isDigit).take(9) }, "200000",
+                keterangan = harga?.let { "${rupiah(it)}/hari" },
+                jenisKeyboard = KeyboardType.Number,
+            )
             Pemisah()
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("Deposit", style = Teks.Label, color = TextSecondary)
-                    Text("Rp3.000.000", style = Teks.JudulBilah, color = TextPrimary)
-                }
-                Ikon(R.drawable.ikon_edit_note, Primary, Modifier.clickable { }, ukuran = 22.dp)
-            }
-        }
-
-        Column(Modifier.fillMaxWidth().kartu().padding(horizontal = 21.dp, vertical = 8.dp)) {
-            BarisSakelar("Tersedia untuk disewa", "Kamu bisa mematikannya kapan saja", tersedia) { tersedia = it }
-            BarisSakelar("Serah terima langsung", "Penyewa mengambil di lokasimu", serahLangsung) { serahLangsung = it }
+            KolomIsian(
+                "Deposit (Rp)", draft.deposit, { draft.deposit = it.filter(Char::isDigit).take(9) }, "0",
+                keterangan = draft.deposit.toLongOrNull()?.let(::rupiah) ?: "Boleh dikosongkan",
+                jenisKeyboard = KeyboardType.Number,
+            )
         }
 
         Row(
@@ -260,40 +355,14 @@ fun HargaKetersediaanScreen(onKembali: () -> Unit, onTerbitkan: () -> Unit) {
     }
 }
 
-@Composable
-private fun BarisSakelar(judul: String, keterangan: String, nyala: Boolean, onUbah: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 13.dp),
-        horizontalArrangement = Arrangement.spacedBy(13.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(judul, style = Teks.IsiTebal, color = TextPrimary)
-            Text(keterangan, style = Teks.Keterangan, color = TextSecondary)
-        }
-        Switch(
-            checked = nyala,
-            onCheckedChange = onUbah,
-            colors = SwitchDefaults.colors(
-                checkedTrackColor = Primary,
-                checkedThumbColor = Surface,
-                checkedBorderColor = Primary,
-                uncheckedTrackColor = Outline,
-                uncheckedThumbColor = Surface,
-                uncheckedBorderColor = Outline,
-            ),
-        )
-    }
-}
-
 @Preview(heightDp = 986, widthDp = 412)
 @Composable
 private fun TambahBarangPreview() {
-    RentechTheme { TambahBarangScreen({}, {}) }
+    RentechTheme { TambahBarangScreen(DraftBarang(), listOf("Kamera", "Drone", "Proyektor"), {}, {}) }
 }
 
 @Preview(heightDp = 917, widthDp = 412)
 @Composable
 private fun HargaPreview() {
-    RentechTheme { HargaKetersediaanScreen({}, {}) }
+    RentechTheme { HargaKetersediaanScreen(DraftBarang().apply { harga = "200000" }, {}, {}) }
 }

@@ -23,6 +23,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.rentech.app.R
+import com.rentech.app.data.Akun
+import com.rentech.app.data.RentechApi
+import com.rentech.app.ui.komponen.PesanGalat
+import com.rentech.app.ui.komponen.rememberAksi
 import com.rentech.app.ui.komponen.GayaTombol
 import com.rentech.app.ui.komponen.KerangkaLayar
 import com.rentech.app.ui.komponen.KolomIsian
@@ -37,12 +41,13 @@ import com.rentech.app.ui.theme.TextTertiary
 
 @Composable
 fun MasukScreen(
-    onMasuk: () -> Unit,
+    onMasuk: (Akun) -> Unit,
     onLupaSandi: () -> Unit,
     onDaftar: () -> Unit,
 ) {
     var email by rememberSaveable { mutableStateOf("") }
     var sandi by rememberSaveable { mutableStateOf("") }
+    val aksi = rememberAksi()
 
     KerangkaLayar(
         paddingIsi = PaddingValues(start = 21.dp, end = 21.dp, top = 55.dp, bottom = 21.dp),
@@ -72,19 +77,11 @@ fun MasukScreen(
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(13.dp)) {
-            Tombol("Masuk", onClick = onMasuk, modifier = Modifier.fillMaxWidth())
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(13.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.weight(1f).height(1.dp).background(Outline))
-                Text("atau", style = Teks.Keterangan, color = TextTertiary)
-                Box(Modifier.weight(1f).height(1.dp).background(Outline))
-            }
+            PesanGalat(aksi.galat)
             Tombol(
-                "Lanjut dengan Google",
-                onClick = onMasuk,
-                gaya = GayaTombol.Garis,
+                if (aksi.sibuk) "Memeriksa…" else "Masuk",
+                onClick = { aksi.jalankan({ RentechApi.masuk(email, sandi) }, onMasuk) },
+                aktif = email.isNotBlank() && sandi.isNotEmpty() && !aksi.sibuk,
                 modifier = Modifier.fillMaxWidth(),
             )
         }

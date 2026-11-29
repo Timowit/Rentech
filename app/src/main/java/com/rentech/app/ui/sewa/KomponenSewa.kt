@@ -29,7 +29,7 @@ import com.rentech.app.ui.komponen.Radio
 import com.rentech.app.ui.komponen.Tombol
 import com.rentech.app.ui.komponen.WadahIkon
 import com.rentech.app.ui.komponen.kartu
-import com.rentech.app.ui.pemilik.FotoBarang
+import com.rentech.app.ui.komponen.FotoKotak
 import com.rentech.app.ui.theme.Background
 import com.rentech.app.ui.theme.OnPrimary
 import com.rentech.app.ui.theme.Primary
@@ -129,7 +129,7 @@ fun KartuBarangSewa(
         horizontalArrangement = Arrangement.spacedBy(13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        FotoBarang(barang.foto, ukuranFoto)
+        FotoKotak(barang.foto, ukuranFoto)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(barang.nama, style = Teks.IsiTebal, color = TextPrimary)
             bawah()

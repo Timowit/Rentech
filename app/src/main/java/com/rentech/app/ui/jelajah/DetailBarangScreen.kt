@@ -33,7 +33,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.rentech.app.R
 import com.rentech.app.data.Barang
-import com.rentech.app.data.contohBarang
+import com.rentech.app.data.pratinjauBarang
 import com.rentech.app.data.rupiah
 import com.rentech.app.ui.komponen.BilahAksi
 import com.rentech.app.ui.komponen.HargaPerHari
@@ -43,7 +43,8 @@ import com.rentech.app.ui.komponen.Tombol
 import com.rentech.app.ui.komponen.TombolBulat
 import com.rentech.app.ui.komponen.WadahIkon
 import com.rentech.app.ui.komponen.kartu
-import com.rentech.app.ui.pemilik.Avatar
+import com.rentech.app.ui.komponen.AvatarUrl
+import com.rentech.app.ui.komponen.FotoUrl
 import com.rentech.app.ui.theme.Background
 import com.rentech.app.ui.theme.Error
 import com.rentech.app.ui.theme.OnPrimary
@@ -71,12 +72,7 @@ fun DetailBarangScreen(
     Column(Modifier.fillMaxSize().background(Background)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Box(Modifier.fillMaxWidth().height(330.dp)) {
-                Image(
-                    painterResource(barang.foto),
-                    contentDescription = barang.nama,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                FotoUrl(barang.foto, Modifier.fillMaxSize())
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -93,8 +89,8 @@ fun DetailBarangScreen(
                         warnaIkon = if (disimpan) Error else TextPrimary,
                     )
                 }
-                Text(
-                    "1 / 1",
+                if (barang.pathFoto.size > 1) Text(
+                    "1 / ${barang.pathFoto.size}",
                     style = Teks.Label,
                     color = OnPrimary,
                     modifier = Modifier
@@ -146,14 +142,14 @@ fun DetailBarangScreen(
                     horizontalArrangement = Arrangement.spacedBy(13.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Avatar(R.drawable.avatar_2, 48.dp)
+                    AvatarUrl(barang.pemilik.foto, barang.pemilik.nama, 48.dp)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("Pemilik terverifikasi", style = Teks.IsiTebal, color = TextPrimary)
-                            Ikon(R.drawable.ikon_verified_fill, Primary, ukuran = 16.dp)
+                            Text(barang.pemilik.nama, style = Teks.IsiTebal, color = TextPrimary)
+                            if (barang.pemilik.terverifikasi) Ikon(R.drawable.ikon_verified_fill, Primary, ukuran = 16.dp)
                         }
                         Text(
-                            "Identitas sudah diverifikasi sebelum bisa menyewakan",
+                            if (barang.pemilik.terverifikasi) "Pemilik terverifikasi · identitas sudah diperiksa tim Rentech" else "Lihat profil pemilik",
                             style = Teks.Keterangan,
                             color = TextSecondary,
                         )
@@ -218,5 +214,5 @@ private fun BarisPerlindungan(@DrawableRes ikon: Int, judul: String, isi: String
 @Preview(heightDp = 1189, widthDp = 412)
 @Composable
 private fun DetailPreview() {
-    RentechTheme { DetailBarangScreen(contohBarang.first(), {}, {}, {}, {}) }
+    RentechTheme { DetailBarangScreen(pratinjauBarang.first(), {}, {}, {}, {}) }
 }

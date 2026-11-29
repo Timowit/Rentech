@@ -29,8 +29,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.rentech.app.R
-import com.rentech.app.data.Barang
-import com.rentech.app.data.contohBarang
+import com.rentech.app.data.Pesanan
+import com.rentech.app.data.pratinjauPesanan
+import com.rentech.app.data.rupiah
+import com.rentech.app.ui.komponen.FotoKotak
+import com.rentech.app.ui.komponen.Kosong
+import com.rentech.app.ui.komponen.KontenMuat
+import com.rentech.app.ui.komponen.Muat
+import com.rentech.app.ui.komponen.muatContoh
+import com.rentech.app.ui.sewa.tanggalLengkap
 import com.rentech.app.ui.komponen.GayaTombol
 import com.rentech.app.ui.komponen.Ikon
 import com.rentech.app.ui.komponen.Lencana
@@ -41,9 +48,6 @@ import com.rentech.app.ui.komponen.TabPenyewa
 import com.rentech.app.ui.komponen.Tombol
 import com.rentech.app.ui.komponen.TombolBulat
 import com.rentech.app.ui.komponen.kartu
-import com.rentech.app.ui.pemilik.FotoBarang
-import com.rentech.app.ui.sewa.DraftSewa
-import com.rentech.app.ui.sewa.rentangLengkap
 import com.rentech.app.ui.sewa.tanggalPendek
 import com.rentech.app.ui.theme.Background
 import com.rentech.app.ui.theme.OnPrimary
@@ -62,21 +66,17 @@ import com.rentech.app.ui.theme.TextTertiary
 import com.rentech.app.ui.theme.Warning
 import com.rentech.app.ui.theme.WarningContainer
 
-/** Sewa yang sudah selesai, contoh untuk tab Riwayat. */
-data class SewaSelesai(val barang: Barang, val tanggal: String)
-
-val contohRiwayat = listOf(SewaSelesai(contohBarang[2], "Sab, 21 – Min, 22 Nov 2026"))
-
 private enum class Langkah { Selesai, Sekarang, Nanti }
 
-private data class Tahap(val judul: String, val keterangan: String, val langkah: Langkah)
+private data class Tahap(val judul: String, val keterangan: String, val selesai: Boolean)
 
 @Composable
 fun SewaSayaScreen(
-    draft: DraftSewa,
-    onKonfirmasi: () -> Unit,
-    onChat: () -> Unit,
-    onUlas: (SewaSelesai) -> Unit,
+    pesanan: Muat<List<Pesanan>>,
+    onKirimBukti: (Pesanan) -> Unit,
+    onKonfirmasi: (Pesanan) -> Unit,
+    onChat: (Pesanan) -> Unit,
+    onUlas: (Pesanan) -> Unit,
     onPilihTab: (Int) -> Unit,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -91,61 +91,99 @@ fun SewaSayaScreen(
         ) {
             Text("Sewa saya", style = Teks.Display, color = TextPrimary)
             Segmen(listOf("Aktif", "Riwayat"), terpilih = tab, onPilih = { tab = it })
-            if (tab == 0) KartuSewaAktif(draft, onKonfirmasi, onChat) else contohRiwayat.forEach { KartuRiwayat(it, onUlas) }
+            KontenMuat(pesanan) { semua ->
+                val (aktif, riwayat) = semua.partition { it.aktif }
+                Column(verticalArrangement = Arrangement.spacedBy(21.dp)) {
+                    if (tab == 0) {
+                        if (aktif.isEmpty()) Kosong("Belum ada sewa aktif", "Pesanan yang sedang berjalan akan muncul di sini.")
+                        aktif.forEach { KartuSewaAktif(it, onKirimBukti, onKonfirmasi, onChat, onUlas) }
+                    } else {
+                        if (riwayat.isEmpty()) Kosong("Belum ada riwayat sewa")
+                        riwayat.forEach { KartuRiwayat(it, onUlas) }
+                    }
+                }
+            }
         }
         NavigasiBawah(TabPenyewa, terpilih = 2, onPilih = onPilihTab)
     }
 }
 
+/** Urutan tahap sewa, dihitung dari status pesanan di server. */
+private fun tahapan(p: Pesanan): List<Tahap> = buildList {
+    add(Tahap("Pesanan dikirim", tanggalPendek(p.tanggalMulai) + " – " + tanggalPendek(p.tanggalSelesai), true))
+    if (!p.tunai) {
+        add(
+            when (p.statusDana) {
+                "belum" -> Tahap("Kirim bukti transfer", p.alasanBukti ?: "Belum dikirim", false)
+                "menunggu_cek" -> Tahap("Bukti transfer diperiksa", "Sedang diperiksa tim Rentech", false)
+                else -> Tahap("Dana ditahan Rentech", rupiah(p.total), true)
+            }
+        )
+    }
+    val diterimaPemilik = p.status in setOf("diterima_pemilik", "berjalan")
+    add(Tahap("Pemilik menerima pesanan", if (diterimaPemilik) "Diterima" else "Menunggu pemilik", diterimaPemilik))
+    val berjalan = p.status == "berjalan"
+    add(Tahap("Konfirmasi barang diterima", if (berjalan) "Sudah kamu konfirmasi" else "Setelah barang kamu cek", berjalan))
+    add(Tahap("Barang dikembalikan", tanggalPendek(p.tanggalSelesai), false))
+    add(Tahap("Deposit dikembalikan", if (p.tunai) "Langsung dari pemilik" else "Setelah barang dicek pemilik", false))
+}
+
 @Composable
-private fun KartuSewaAktif(draft: DraftSewa, onKonfirmasi: () -> Unit, onChat: () -> Unit) {
-    val m = draft.mulai
-    val tahap = listOf(
-        Tahap(
-            if (draft.tunai) "Pesanan diterima pemilik" else "Pembayaran diterima, dana ditahan",
-            m?.let { "${tanggalPendek(it)} · 09.12" }.orEmpty(),
-            Langkah.Selesai,
-        ),
-        Tahap("Barang diserahkan pemilik", m?.let { "${tanggalPendek(it)} · 10.30" }.orEmpty(), Langkah.Selesai),
-        Tahap(
-            "Konfirmasi barang diterima",
-            if (draft.diterima) "Sudah kamu konfirmasi" else "Menunggu kamu",
-            if (draft.diterima) Langkah.Selesai else Langkah.Sekarang,
-        ),
-        Tahap("Barang dikembalikan", draft.selesai?.let { tanggalPendek(it) }.orEmpty(), if (draft.diterima) Langkah.Sekarang else Langkah.Nanti),
-        Tahap("Deposit dikembalikan", "Setelah barang dicek pemilik", Langkah.Nanti),
-    )
+private fun KartuSewaAktif(
+    p: Pesanan,
+    onKirimBukti: (Pesanan) -> Unit,
+    onKonfirmasi: (Pesanan) -> Unit,
+    onChat: (Pesanan) -> Unit,
+    onUlas: (Pesanan) -> Unit,
+) {
+    val tahap = tahapan(p)
+    val sekarang = tahap.indexOfFirst { !it.selesai }
     Column(
         Modifier.fillMaxWidth().kartu().padding(21.dp),
         verticalArrangement = Arrangement.spacedBy(21.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(13.dp), verticalAlignment = Alignment.CenterVertically) {
-            FotoBarang(draft.barang.foto, 66.dp)
+            FotoKotak(p.barang.foto, 66.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(draft.barang.nama, style = Teks.IsiTebal, color = TextPrimary)
-                Text(rentangLengkap(draft), style = Teks.Keterangan, color = TextSecondary)
-                if (draft.tunai) Lencana("Bayar tunai", Warning, WarningContainer)
-                else Lencana("Dana ditahan", OnPrimaryContainer, PrimaryContainer)
+                Text(p.barang.nama, style = Teks.IsiTebal, color = TextPrimary)
+                Text("${tanggalLengkap(p.tanggalMulai)} – ${tanggalLengkap(p.tanggalSelesai)}", style = Teks.Keterangan, color = TextSecondary)
+                if (p.tunai) Lencana("Bayar tunai", Warning, WarningContainer)
+                else if (p.statusDana in setOf("ditahan", "diteruskan")) Lencana("Dana ditahan", OnPrimaryContainer, PrimaryContainer)
+                else Lencana("Transfer", OnPrimaryContainer, PrimaryContainer)
             }
         }
         Pemisah()
         Column {
-            tahap.forEachIndexed { i, t -> BarisTahap(t, terakhir = i == tahap.lastIndex) }
+            tahap.forEachIndexed { i, t ->
+                val langkah = when {
+                    t.selesai -> Langkah.Selesai
+                    i == sekarang -> Langkah.Sekarang
+                    else -> Langkah.Nanti
+                }
+                BarisTahap(t, langkah, terakhir = i == tahap.lastIndex)
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-            TombolBulat(R.drawable.ikon_chat, onChat, ukuran = 55.dp, ukuranIkon = 22.dp, bentukBulat = false)
-            Tombol(
-                if (draft.diterima) "Barang sudah diterima" else "Konfirmasi diterima",
-                onClick = onKonfirmasi,
-                modifier = Modifier.weight(1f),
-                aktif = !draft.diterima,
-            )
+            TombolBulat(R.drawable.ikon_chat, { onChat(p) }, ukuran = 55.dp, ukuranIkon = 22.dp, bentukBulat = false)
+            when {
+                !p.tunai && p.statusDana == "belum" ->
+                    Tombol("Kirim bukti transfer", onClick = { onKirimBukti(p) }, modifier = Modifier.weight(1f))
+                // Barang baru boleh dikonfirmasi setelah dana ditahan Rentech (server juga menolaknya).
+                !p.tunai && p.statusDana == "menunggu_cek" ->
+                    Tombol("Bukti sedang diperiksa", onClick = {}, modifier = Modifier.weight(1f), aktif = false)
+                p.status == "diterima_pemilik" ->
+                    Tombol("Konfirmasi diterima", onClick = { onKonfirmasi(p) }, modifier = Modifier.weight(1f))
+                p.status == "berjalan" ->
+                    Tombol("Beri ulasan", onClick = { onUlas(p) }, modifier = Modifier.weight(1f), gaya = GayaTombol.Lembut)
+                else ->
+                    Tombol("Menunggu pemilik", onClick = {}, modifier = Modifier.weight(1f), aktif = false)
+            }
         }
     }
 }
 
 @Composable
-private fun BarisTahap(t: Tahap, terakhir: Boolean) {
+private fun BarisTahap(t: Tahap, langkah: Langkah, terakhir: Boolean) {
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(13.dp)) {
         Column(Modifier.width(24.dp).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
@@ -153,7 +191,7 @@ private fun BarisTahap(t: Tahap, terakhir: Boolean) {
                     .size(24.dp)
                     .clip(CircleShape)
                     .background(
-                        when (t.langkah) {
+                        when (langkah) {
                             Langkah.Selesai -> Success
                             Langkah.Sekarang -> Primary
                             Langkah.Nanti -> SurfaceVariant
@@ -161,7 +199,7 @@ private fun BarisTahap(t: Tahap, terakhir: Boolean) {
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                when (t.langkah) {
+                when (langkah) {
                     Langkah.Selesai -> Ikon(R.drawable.ikon_check, OnPrimary, ukuran = 16.dp)
                     Langkah.Sekarang -> Box(Modifier.size(8.dp).clip(CircleShape).background(OnPrimary))
                     Langkah.Nanti -> {}
@@ -172,42 +210,48 @@ private fun BarisTahap(t: Tahap, terakhir: Boolean) {
                     Modifier
                         .width(2.dp)
                         .weight(1f)
-                        .background(if (t.langkah == Langkah.Selesai) Success else Outline)
+                        .background(if (langkah == Langkah.Selesai) Success else Outline)
                 )
             }
         }
         Column(Modifier.weight(1f).padding(bottom = 13.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            val nanti = t.langkah == Langkah.Nanti
+            val nanti = langkah == Langkah.Nanti
             Text(t.judul, style = if (nanti) Teks.Isi else Teks.IsiTebal, color = if (nanti) TextTertiary else TextPrimary)
             Text(
                 t.keterangan,
                 style = Teks.Keterangan,
-                color = if (t.langkah == Langkah.Sekarang) Primary else TextTertiary,
+                color = if (langkah == Langkah.Sekarang) Primary else TextTertiary,
             )
         }
     }
 }
 
 @Composable
-private fun KartuRiwayat(s: SewaSelesai, onUlas: (SewaSelesai) -> Unit) {
+private fun KartuRiwayat(p: Pesanan, onUlas: (Pesanan) -> Unit) {
     Column(
         Modifier.fillMaxWidth().kartu().padding(21.dp),
         verticalArrangement = Arrangement.spacedBy(13.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(13.dp), verticalAlignment = Alignment.CenterVertically) {
-            FotoBarang(s.barang.foto, 66.dp)
+            FotoKotak(p.barang.foto, 66.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(s.barang.nama, style = Teks.IsiTebal, color = TextPrimary)
-                Text(s.tanggal, style = Teks.Keterangan, color = TextSecondary)
-                Lencana("Sewa selesai", Success, SuccessContainer)
+                Text(p.barang.nama, style = Teks.IsiTebal, color = TextPrimary)
+                Text("${tanggalLengkap(p.tanggalMulai)} – ${tanggalLengkap(p.tanggalSelesai)}", style = Teks.Keterangan, color = TextSecondary)
+                when (p.status) {
+                    "selesai" -> Lencana("Sewa selesai", Success, SuccessContainer)
+                    "ditolak_pemilik" -> Lencana("Ditolak pemilik", Warning, WarningContainer)
+                    else -> Lencana("Dibatalkan", Warning, WarningContainer)
+                }
             }
         }
-        Tombol("Beri ulasan", onClick = { onUlas(s) }, modifier = Modifier.fillMaxWidth(), gaya = GayaTombol.Lembut, tinggi = 44.dp)
+        if (p.status == "selesai") {
+            Tombol("Beri ulasan", onClick = { onUlas(p) }, modifier = Modifier.fillMaxWidth(), gaya = GayaTombol.Lembut, tinggi = 44.dp)
+        }
     }
 }
 
 @Preview(heightDp = 917, widthDp = 412)
 @Composable
 private fun SewaSayaPreview() {
-    RentechTheme { SewaSayaScreen(DraftSewa(), {}, {}, {}, {}) }
+    RentechTheme { SewaSayaScreen(muatContoh(listOf(pratinjauPesanan)), {}, {}, {}, {}, {}) }
 }

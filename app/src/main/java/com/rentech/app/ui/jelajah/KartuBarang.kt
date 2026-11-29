@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.rentech.app.R
 import com.rentech.app.data.Barang
 import com.rentech.app.data.rupiah
+import com.rentech.app.ui.komponen.FotoUrl
 import com.rentech.app.ui.komponen.HargaPerHari
 import com.rentech.app.ui.komponen.Ikon
 import com.rentech.app.ui.komponen.TombolBulat
@@ -40,12 +41,7 @@ fun KartuBarang(barang: Barang, onClick: () -> Unit, modifier: Modifier = Modifi
     var disimpan by rememberSaveable(barang.id) { mutableStateOf(false) }
     Column(modifier.kartu().clickable(onClick = onClick)) {
         Box(Modifier.fillMaxWidth().height(110.dp)) {
-            Image(
-                painterResource(barang.foto),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().height(110.dp),
-            )
+            FotoUrl(barang.foto, Modifier.fillMaxWidth().height(110.dp))
             Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
                 TombolBulat(
                     ikon = R.drawable.ikon_favorite,
@@ -72,9 +68,11 @@ fun KartuBarang(barang: Barang, onClick: () -> Unit, modifier: Modifier = Modifi
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Ikon(R.drawable.ikon_verified_fill, Success, ukuran = 14.dp)
-                Text("Terverifikasi", style = Teks.Keterangan, color = Success)
-                Text("·", style = Teks.Keterangan, color = TextTertiary)
+                if (barang.pemilik.terverifikasi) {
+                    Ikon(R.drawable.ikon_verified_fill, Success, ukuran = 14.dp)
+                    Text("Terverifikasi", style = Teks.Keterangan, color = Success)
+                    Text("·", style = Teks.Keterangan, color = TextTertiary)
+                }
                 Text(barang.jarak, style = Teks.Keterangan, color = TextTertiary)
             }
         }

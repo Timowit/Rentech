@@ -28,6 +28,12 @@ import androidx.compose.ui.unit.dp
 import com.rentech.app.R
 import com.rentech.app.ui.komponen.Chip
 import com.rentech.app.ui.komponen.Ikon
+import com.rentech.app.data.Pesanan
+import com.rentech.app.data.RentechApi
+import com.rentech.app.data.pratinjauPesanan
+import com.rentech.app.ui.komponen.PesanGalat
+import com.rentech.app.ui.komponen.rememberAksi
+import com.rentech.app.ui.sewa.tanggalLengkap
 import com.rentech.app.ui.komponen.KotakInfo
 import com.rentech.app.ui.komponen.Lencana
 import com.rentech.app.ui.komponen.Tombol
@@ -50,19 +56,32 @@ private val labelNilai = listOf("Buruk", "Kurang", "Cukup", "Baik", "Sangat baik
 private val sorotan = listOf("Sesuai foto", "Serah terima lancar", "Pemilik responsif", "Barang bersih", "Tepat waktu")
 
 @Composable
-fun UlasanScreen(sewa: SewaSelesai, onKembali: () -> Unit, onKirim: () -> Unit) {
+fun UlasanScreen(pesanan: Pesanan, onKembali: () -> Unit, onTerkirim: () -> Unit) {
     var nilai by rememberSaveable { mutableIntStateOf(0) }
     val dipilih = remember { mutableStateListOf<String>() }
     var cerita by rememberSaveable { mutableStateOf("") }
+    val aksi = rememberAksi()
 
     KerangkaSewa(
         judul = "Beri ulasan",
         onKembali = onKembali,
-        aksi = { Tombol("Kirim ulasan", onClick = onKirim, modifier = Modifier.fillMaxWidth(), aktif = nilai > 0) },
+        aksi = {
+            PesanGalat(aksi.galat)
+            Tombol(
+                if (aksi.sibuk) "Mengirim…" else "Kirim ulasan",
+                onClick = {
+                    // Sorotan yang dipilih ditulis di depan cerita, misalnya "Sesuai foto · Tepat waktu. Kameranya bersih."
+                    val isi = listOf(dipilih.joinToString(" · "), cerita.trim()).filter { it.isNotEmpty() }.joinToString(". ")
+                    aksi.jalankan({ RentechApi.kirimUlasan(pesanan.id, nilai, isi) }) { onTerkirim() }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                aktif = nilai > 0 && !aksi.sibuk,
+            )
+        },
     ) {
-        KartuBarangSewa(sewa.barang) {
-            Text(sewa.tanggal, style = Teks.Keterangan, color = TextSecondary)
-            Lencana("Sewa selesai", Success, SuccessContainer)
+        KartuBarangSewa(pesanan.barang) {
+            Text("${tanggalLengkap(pesanan.tanggalMulai)} – ${tanggalLengkap(pesanan.tanggalSelesai)}", style = Teks.Keterangan, color = TextSecondary)
+            if (pesanan.status == "selesai") Lencana("Sewa selesai", Success, SuccessContainer)
         }
         Column(
             Modifier.fillMaxWidth().kartu().padding(horizontal = 21.dp, vertical = 34.dp),
@@ -131,5 +150,5 @@ fun UlasanScreen(sewa: SewaSelesai, onKembali: () -> Unit, onKirim: () -> Unit) 
 @Preview(heightDp = 917, widthDp = 412)
 @Composable
 private fun UlasanPreview() {
-    RentechTheme { UlasanScreen(contohRiwayat.first(), {}, {}) }
+    RentechTheme { UlasanScreen(pratinjauPesanan, {}, {}) }
 }

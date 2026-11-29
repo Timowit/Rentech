@@ -139,4 +139,16 @@ class PesananTest {
         val e = assertFailsWith<Gagal> { layanan.periksaBukti(p.id, idPengguna("s@uji.test"), sesuai = true, alasan = null) }
         assertEquals(HttpStatusCode.Forbidden, e.status)
     }
+
+    @Test
+    fun `transfer belum dicek admin tidak bisa dikonfirmasi diterima`() = ujiAplikasi(k) { klien ->
+        val (pemilik, penyewa, barang) = klien.siapkan()
+        val p = klien.postJson("/pesanan", penyewa, pesananBaru(barang, "2026-12-12", "2026-12-15", metode = "transfer")).body<PesananDto>()
+        klien.submitFormWithBinaryData("/pesanan/${p.id}/bukti", formData {
+            append("bukti", JPEG_KECIL, Headers.build { append(HttpHeaders.ContentDisposition, "filename=b.jpg") })
+        }) { bearerAuth(penyewa) }
+        klien.postJson("/pesanan/${p.id}/terima", pemilik, emptyMap())
+        assertEquals(HttpStatusCode.Conflict, klien.postJson("/pesanan/${p.id}/diterima", penyewa, emptyMap()).status)
+        assertEquals("diterima_pemilik", nilaiDb("select status from pesanan"))
+    }
 }

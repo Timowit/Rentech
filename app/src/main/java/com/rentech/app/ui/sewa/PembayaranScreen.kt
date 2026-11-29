@@ -14,9 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -29,7 +27,14 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.rentech.app.R
+import com.rentech.app.data.Pesanan
+import com.rentech.app.data.RentechApi
+import com.rentech.app.data.bacaFotoUntukUnggah
+import com.rentech.app.data.pratinjauPesanan
 import com.rentech.app.data.rupiah
+import com.rentech.app.ui.komponen.PesanGalat
+import com.rentech.app.ui.komponen.rememberAksi
+import androidx.compose.ui.platform.LocalContext
 import com.rentech.app.ui.komponen.KotakInfo
 import com.rentech.app.ui.komponen.Tombol
 import com.rentech.app.ui.komponen.WadahIkon
@@ -46,18 +51,36 @@ import com.rentech.app.ui.theme.TextSecondary
 import com.rentech.app.ui.theme.TextTertiary
 import com.rentech.app.ui.theme.Warning
 import com.rentech.app.ui.theme.WarningContainer
-import kotlinx.coroutines.delay
 
-/** Tiga digit terakhir jumlah transfer, supaya tim cepat mencocokkan transferan. */
-private const val KODE_UNIK = 123L
-private const val BATAS_TRANSFER_DETIK = 2 * 60 * 60L
-
+/**
+ * C04. "Lanjut" membuat pesanan di server. Untuk transfer, server sekaligus membuat kode unik,
+ * jadi layar Transfer bisa menampilkan jumlah yang tepat.
+ */
 @Composable
-fun MetodePembayaranScreen(draft: DraftSewa, onKembali: () -> Unit, onLanjut: () -> Unit) {
+fun MetodePembayaranScreen(draft: DraftSewa, onKembali: () -> Unit, onPesananDibuat: (Pesanan) -> Unit) {
+    val aksi = rememberAksi()
     KerangkaSewa(
         judul = "Metode pembayaran",
         onKembali = onKembali,
-        aksi = { AksiDenganRingkasan("Total", rupiah(draft.total), "Lanjut", onClick = onLanjut) },
+        aksi = {
+            PesanGalat(aksi.galat)
+            AksiDenganRingkasan(
+                "Total",
+                rupiah(draft.total),
+                if (aksi.sibuk) "Memproses…" else "Lanjut",
+                aktif = !aksi.sibuk,
+                onClick = {
+                    aksi.jalankan({
+                        RentechApi.buatPesanan(
+                            draft.barangId, draft.mulai!!, draft.selesai!!, draft.diantar, draft.slot, draft.tunai,
+                        )
+                    }) { pesanan ->
+                        draft.pesanan = pesanan
+                        onPesananDibuat(pesanan)
+                    }
+                },
+            )
+        },
     ) {
         KartuOpsi(
             R.drawable.ikon_account_balance_wallet,
@@ -108,36 +131,47 @@ private fun LencanaKecil(teks: String, warna: Color, latar: Color) {
     )
 }
 
+/**
+ * C05. Jumlah transfer (sudah termasuk kode unik) diambil dari pesanan yang dibuat server.
+ * Bisa dibuka lagi dari Sewa saya kalau bukti belum dikirim atau diminta kirim ulang.
+ */
 @Composable
-fun TransferScreen(draft: DraftSewa, onKembali: () -> Unit, onKirim: () -> Unit) {
-    var sisa by rememberSaveable { mutableLongStateOf(BATAS_TRANSFER_DETIK) }
-    LaunchedEffect(Unit) {
-        while (sisa > 0) {
-            delay(1000)
-            sisa--
-        }
-    }
+fun TransferScreen(pesanan: Pesanan, onKembali: () -> Unit, onTerkirim: () -> Unit) {
+    val context = LocalContext.current
+    val aksi = rememberAksi()
     var bukti by rememberSaveable { mutableStateOf<String?>(null) }
     val pilihFoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
         if (uri != null) bukti = uri.toString()
     }
-    val jumlah = draft.total + KODE_UNIK
+    val jumlah = pesanan.total
+    val kodeUnik = pesanan.kodeUnik
 
     KerangkaSewa(
         judul = "Transfer ke Rentech",
         onKembali = onKembali,
         aksi = {
-            Tombol("Kirim bukti transfer", onClick = onKirim, modifier = Modifier.fillMaxWidth(), aktif = bukti != null)
+            PesanGalat(aksi.galat)
+            Tombol(
+                if (aksi.sibuk) "Mengirim…" else "Kirim bukti transfer",
+                onClick = {
+                    val uri = bukti?.let(Uri::parse) ?: return@Tombol
+                    aksi.jalankan({ RentechApi.kirimBukti(pesanan.id, bacaFotoUntukUnggah(context, uri)) }) { onTerkirim() }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                aktif = bukti != null && !aksi.sibuk,
+            )
         },
     ) {
-        KotakInfo(
-            R.drawable.ikon_schedule,
-            "Sisa waktu %02d:%02d:%02d".format(sisa / 3600, sisa % 3600 / 60, sisa % 60),
-            warna = Warning,
-            latar = WarningContainer,
-            judul = "Transfer dan unggah bukti dalam 2 jam",
-            ukuranIkon = 22.dp,
-        )
+        pesanan.alasanBukti?.let { alasan ->
+            KotakInfo(
+                R.drawable.ikon_info,
+                alasan,
+                warna = Warning,
+                latar = WarningContainer,
+                judul = "Bukti sebelumnya belum sesuai",
+                ukuranIkon = 22.dp,
+            )
+        }
         Column(
             Modifier.fillMaxWidth().kartu().padding(21.dp),
             verticalArrangement = Arrangement.spacedBy(13.dp),
@@ -151,11 +185,13 @@ fun TransferScreen(draft: DraftSewa, onKembali: () -> Unit, onKirim: () -> Unit)
                 besar = true,
                 salin = jumlah.toString(),
             )
-            Text(
-                "Tiga digit terakhir ($KODE_UNIK) adalah kode unik supaya tim kami cepat mencocokkan transferanmu.",
-                style = Teks.Keterangan,
-                color = TextSecondary,
-            )
+            if (kodeUnik != null) {
+                Text(
+                    "Tiga digit terakhir ($kodeUnik) adalah kode unik supaya tim kami cepat mencocokkan transferanmu.",
+                    style = Teks.Keterangan,
+                    color = TextSecondary,
+                )
+            }
         }
         Column(
             Modifier
@@ -176,15 +212,15 @@ fun TransferScreen(draft: DraftSewa, onKembali: () -> Unit, onKirim: () -> Unit)
             )
             Text(if (ada) "Bukti transfer terpilih" else "Unggah bukti transfer", style = Teks.IsiTebal, color = if (ada) Success else Primary)
             Text(
-                if (ada) "Ketuk untuk mengganti foto" else "Foto atau tangkapan layar, maks. 5 MB",
+                if (ada) "Ketuk untuk mengganti foto" else "Foto atau tangkapan layar dari galeri",
                 style = Teks.Keterangan,
                 color = TextTertiary,
             )
         }
         KotakInfo(
             R.drawable.ikon_verified_user_fill,
-            "Tim Rentech memeriksa bukti transfer, biasanya kurang dari 30 menit pada jam 08.00–22.00. " +
-                "Setelah itu pesanan diteruskan ke pemilik.",
+            "Tim Rentech memeriksa bukti transfer, lalu pesanan diteruskan ke pemilik. " +
+                "Pesananmu bisa dipantau di Sewa saya.",
             warna = OnPrimaryContainer,
             latar = PrimaryContainer,
             warnaIkon = Primary,
@@ -223,11 +259,11 @@ private fun BarisRekening(label: String, nilai: String, besar: Boolean = false, 
 @Preview(heightDp = 917, widthDp = 412)
 @Composable
 private fun MetodePreview() {
-    RentechTheme { MetodePembayaranScreen(DraftSewa(), {}, {}) }
+    RentechTheme { MetodePembayaranScreen(draftPratinjau(), {}, {}) }
 }
 
 @Preview(heightDp = 917, widthDp = 412)
 @Composable
 private fun TransferPreview() {
-    RentechTheme { TransferScreen(DraftSewa(), {}, {}) }
+    RentechTheme { TransferScreen(pratinjauPesanan, {}, {}) }
 }

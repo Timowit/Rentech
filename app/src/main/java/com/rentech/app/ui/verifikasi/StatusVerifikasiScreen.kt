@@ -57,7 +57,7 @@ fun VerifikasiDiperiksaScreen(onJelajahi: () -> Unit) {
         )
         JudulTengah(
             "Dokumen sedang diperiksa",
-            "Biasanya selesai dalam 1×24 jam. Kami kabari lewat notifikasi dan email.",
+            "Tim Rentech memeriksa KTP dan swafoto kamu. Hasilnya dikabari lewat notifikasi.",
         )
         Column(
             Modifier
@@ -98,7 +98,8 @@ fun VerifikasiDitolakScreen(
             "Verifikasi belum berhasil",
             "Kamu bisa mengirim ulang dokumen. Tidak ada biaya.",
         )
-        Column(
+        // Alasan dipilih admin di dasbor saat menolak.
+        if (alasan.isNotEmpty()) Column(
             Modifier
                 .fillMaxWidth()
                 .kartu()

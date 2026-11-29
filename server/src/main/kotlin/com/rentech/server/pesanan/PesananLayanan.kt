@@ -183,6 +183,10 @@ class PesananLayanan(private val penyimpanan: Penyimpanan, private val notifikas
             val p = baris(pesananId)
             if (p[Pesanan.penyewa].value != penyewaId) throw Gagal(HttpStatusCode.NotFound, "Pesanan tidak ditemukan")
             if (p[Pesanan.status] != "diterima_pemilik") throw Gagal(HttpStatusCode.Conflict, "Pesanan belum diterima pemilik")
+            // Transfer: dana harus sudah ditahan Rentech (bukti dicek admin) sebelum barang diserahkan.
+            if (p[Pesanan.statusDana] in setOf("belum", "menunggu_cek")) {
+                throw Gagal(HttpStatusCode.Conflict, "Bukti transfer belum diperiksa tim Rentech")
+            }
             Pesanan.update({ Pesanan.id eq pesananId }) {
                 it[status] = "berjalan"
                 it[diterimaPenyewaPada] = OffsetDateTime.now()

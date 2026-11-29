@@ -28,6 +28,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.rentech.app.R
+import com.rentech.app.data.Akun
+import com.rentech.app.data.RentechApi
+import com.rentech.app.ui.komponen.PesanGalat
+import com.rentech.app.ui.komponen.rememberAksi
 import com.rentech.app.ui.komponen.BilahAtas
 import com.rentech.app.ui.komponen.Ikon
 import com.rentech.app.ui.komponen.KerangkaLayar
@@ -47,16 +51,21 @@ import kotlinx.coroutines.delay
 
 private const val PANJANG_KODE = 6
 
+/** Sama dengan KODE_OTP_DEV di server. Hapus catatannya setelah SMS sungguhan dipasang. */
+private const val KODE_UJI_COBA = "123456"
+
 @Composable
 fun OtpScreen(
+    email: String,
     nomorHp: String,
     onKembali: () -> Unit,
-    onVerifikasi: () -> Unit,
+    onVerifikasi: (Akun) -> Unit,
     onGantiNomor: () -> Unit,
 ) {
     var kode by rememberSaveable { mutableStateOf("") }
     var sisaDetik by rememberSaveable { mutableIntStateOf(45) }
     val fokus = remember { FocusRequester() }
+    val aksi = rememberAksi()
 
     LaunchedEffect(Unit) { fokus.requestFocus() }
     LaunchedEffect(sisaDetik) {
@@ -70,10 +79,11 @@ fun OtpScreen(
         bilahAtas = { BilahAtas("", onKembali) },
         paddingIsi = PaddingValues(21.dp),
         bawah = {
+            PesanGalat(aksi.galat)
             Tombol(
-                "Verifikasi",
-                onClick = onVerifikasi,
-                aktif = kode.length == PANJANG_KODE,
+                if (aksi.sibuk) "Memeriksa…" else "Verifikasi",
+                onClick = { aksi.jalankan({ RentechApi.verifikasiOtp(email, kode) }, onVerifikasi) },
+                aktif = kode.length == PANJANG_KODE && !aksi.sibuk,
                 modifier = Modifier.fillMaxWidth(),
             )
             TautanTeks("Ganti nomor HP", onClick = onGantiNomor)
@@ -87,6 +97,8 @@ fun OtpScreen(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Masukkan kode verifikasi", style = Teks.Judul, color = TextPrimary)
             Text("Kami mengirim 6 digit kode ke $nomorHp.", style = Teks.Isi, color = TextSecondary)
+            // Server belum tersambung ke penyedia SMS. Selama uji coba, kodenya tetap.
+            Text("Selama uji coba, SMS belum dikirim. Pakai kode $KODE_UJI_COBA.", style = Teks.Keterangan, color = Primary)
         }
 
         BasicTextField(
@@ -140,5 +152,5 @@ private fun KotakDigit(digit: String?, aktif: Boolean, modifier: Modifier = Modi
 @Preview(heightDp = 917, widthDp = 412)
 @Composable
 private fun OtpPreview() {
-    RentechTheme { OtpScreen("0812 •••• 7890", {}, {}, {}) }
+    RentechTheme { OtpScreen("nama@email.com", "0812 •••• 7890", {}, {}, {}) }
 }

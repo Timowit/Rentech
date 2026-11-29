@@ -45,15 +45,25 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.rentech.app.R
 import com.rentech.app.data.Barang
-import com.rentech.app.data.contohBarang
+import com.rentech.app.data.Pengguna
+import com.rentech.app.data.RentechApi
+import com.rentech.app.data.pratinjauBarang
+import com.rentech.app.data.pratinjauPemilik
+import com.rentech.app.ui.komponen.AvatarUrl
+import com.rentech.app.ui.komponen.FotoKotak
+import com.rentech.app.ui.komponen.PesanGalat
+import com.rentech.app.ui.komponen.pesanGagal
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.rentech.app.ui.komponen.Chip
 import com.rentech.app.ui.komponen.Ikon
 import com.rentech.app.ui.komponen.KotakInfo
 import com.rentech.app.ui.komponen.Lencana
 import com.rentech.app.ui.komponen.TombolBulat
 import com.rentech.app.ui.komponen.kartu
-import com.rentech.app.ui.pemilik.Avatar
-import com.rentech.app.ui.pemilik.FotoBarang
 import com.rentech.app.ui.theme.Background
 import com.rentech.app.ui.theme.OnPrimary
 import com.rentech.app.ui.theme.OnPrimaryContainer
@@ -69,45 +79,73 @@ import com.rentech.app.ui.theme.TextSecondary
 import com.rentech.app.ui.theme.TextTertiary
 import com.rentech.app.ui.theme.Warning
 import com.rentech.app.ui.theme.WarningContainer
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
 
-/** Satu pesan di percakapan. [keluar] berarti dikirim oleh pengguna. */
-data class Pesan(val teks: String, val waktu: String, val keluar: Boolean)
-
-/** Contoh percakapan saat pesanan sudah diterima pemilik. */
-private val percakapanSewa = listOf(
-    Pesan("Halo, pesanan kameranya sudah saya terima. Mau diambil jam berapa?", "09.20", keluar = false),
-    Pesan("Jam 10 pagi bisa? Saya ambil sendiri ke Kemang.", "09.24", keluar = true),
-    Pesan("Bisa. Kameranya sudah saya cas penuh dan kartu memorinya sudah dikosongkan.", "09.31", keluar = false),
-    Pesan("Siap, terima kasih!", "09.32 · Dibaca", keluar = true),
-)
+/** Satu pesan di percakapan. Bentuknya sama dengan pesan dari server. */
+typealias Pesan = com.rentech.app.data.Pesan
 
 private val balasanCepat = listOf("Saya sudah sampai", "Bisa geser 30 menit?", "Terima kasih")
-private val formatJam = DateTimeFormatter.ofPattern("HH.mm")
+
+/** Jeda mengambil pesan baru selama layar chat terbuka. */
+private const val JEDA_MUAT_MS = 5_000L
 
 /**
- * Chat dengan pemilik barang.
- * [keterangan] tampil di bawah nama barang, misalnya rentang tanggal sewa.
+ * G02. Chat tentang satu barang.
+ * - Penyewa membuka chat dengan pemilik: [dengan] = null.
+ * - Pemilik membuka chat dengan penyewa: [dengan] = id penyewa.
+ * [lawan] tampil di bilah atas. [keterangan] tampil di bawah nama barang, misalnya rentang tanggal sewa.
  * [danaDitahan] menentukan lencana pesanan; null berarti belum ada pesanan.
  */
 @Composable
 fun ChatPemilikScreen(
     barang: Barang,
+    lawan: Pengguna,
     keterangan: String,
     danaDitahan: Boolean?,
     onKembali: () -> Unit,
+    dengan: Int? = null,
 ) {
     val adaPesanan = danaDitahan != null
-    val pesan = remember { mutableStateListOf<Pesan>().apply { if (adaPesanan) addAll(percakapanSewa) } }
+    val pesan = remember { mutableStateListOf<Pesan>() }
     var draf by rememberSaveable { mutableStateOf("") }
+    var galat by remember { mutableStateOf<String?>(null) }
     val daftar = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+
+    /** Ambil pesan yang lebih baru dari pesan terakhir di layar. */
+    suspend fun ambilBaru() {
+        try {
+            val baru = RentechApi.percakapan(barang.id, dengan, setelah = pesan.lastOrNull()?.id ?: 0)
+            pesan.addAll(baru.filter { b -> pesan.none { it.id == b.id } })
+            galat = null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            galat = pesanGagal(e)
+        }
+    }
+
+    LaunchedEffect(barang.id, dengan) {
+        while (true) {
+            ambilBaru()
+            delay(JEDA_MUAT_MS)
+        }
+    }
 
     fun kirim(teks: String) {
         val bersih = teks.trim()
         if (bersih.isEmpty()) return
-        pesan.add(Pesan(bersih, LocalTime.now().format(formatJam), keluar = true))
         draf = ""
+        scope.launch {
+            try {
+                RentechApi.kirimPesan(barang.id, bersih, dengan)
+                ambilBaru()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                draf = bersih
+                galat = pesanGagal(e)
+            }
+        }
     }
 
     LaunchedEffect(pesan.size) {
@@ -115,7 +153,7 @@ fun ChatPemilikScreen(
     }
 
     Column(Modifier.fillMaxSize().background(Background).imePadding()) {
-        BilahChat(barang, onKembali)
+        BilahChat(barang, lawan, onKembali)
         KartuPesanan(barang, keterangan, danaDitahan)
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(),
@@ -123,26 +161,9 @@ fun ChatPemilikScreen(
             contentPadding = PaddingValues(start = 21.dp, end = 21.dp, top = 21.dp, bottom = 13.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text(
-                        "Hari ini",
-                        style = Teks.Label,
-                        color = TextSecondary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(13.dp))
-                            .background(SurfaceVariant)
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                    )
-                }
-            }
-            if (!adaPesanan) item { CatatanAman() }
-            itemsIndexed(pesan) { i, p ->
-                Gelembung(p)
-                if (adaPesanan && i == 2) {
-                    Box(Modifier.padding(top = 8.dp)) { CatatanAman() }
-                }
-            }
+            item { CatatanAman() }
+            items(pesan, key = { it.id }) { p -> Gelembung(p) }
+            galat?.let { item { PesanGalat(it) } }
         }
         Row(
             Modifier
@@ -151,14 +172,14 @@ fun ChatPemilikScreen(
                 .padding(start = 21.dp, end = 21.dp, bottom = 13.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            balasanCepat.forEach { Chip(it, terpilih = false, onClick = { kirim(it) }) }
+            if (adaPesanan) balasanCepat.forEach { Chip(it, terpilih = false, onClick = { kirim(it) }) }
         }
         KolomPesan(draf, onUbah = { draf = it }, onKirim = { kirim(draf) })
     }
 }
 
 @Composable
-private fun BilahChat(barang: Barang, onKembali: () -> Unit) {
+private fun BilahChat(barang: Barang, lawan: Pengguna, onKembali: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -168,14 +189,15 @@ private fun BilahChat(barang: Barang, onKembali: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TombolBulat(R.drawable.ikon_arrow_back, onKembali, ukuranIkon = 22.dp)
-        Avatar(R.drawable.avatar_2, 40.dp)
+        AvatarUrl(lawan.foto, lawan.nama, 40.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Pemilik terverifikasi", style = Teks.IsiTebal, color = TextPrimary)
-                Ikon(R.drawable.ikon_verified_fill, Primary, ukuran = 16.dp)
+                Text(lawan.nama, style = Teks.IsiTebal, color = TextPrimary)
+                if (lawan.terverifikasi) Ikon(R.drawable.ikon_verified_fill, Primary, ukuran = 16.dp)
             }
             Text(
-                "Pemilik ${barang.nama.replaceFirstChar { it.lowercase() }}",
+                if (lawan.id == barang.pemilik.id) "Pemilik ${barang.nama.replaceFirstChar { it.lowercase() }}"
+                else "Penyewa ${barang.nama.replaceFirstChar { it.lowercase() }}",
                 style = Teks.Keterangan,
                 color = TextSecondary,
                 maxLines = 1,
@@ -196,7 +218,7 @@ private fun KartuPesanan(barang: Barang, keterangan: String, danaDitahan: Boolea
         horizontalArrangement = Arrangement.spacedBy(13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        FotoBarang(barang.foto, 44.dp)
+        FotoKotak(barang.foto, 44.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(barang.nama, style = Teks.IsiTebal, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(keterangan, style = Teks.Keterangan, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -311,5 +333,5 @@ fun KolomPesan(
 @Preview(heightDp = 917, widthDp = 412)
 @Composable
 private fun ChatPemilikPreview() {
-    RentechTheme { ChatPemilikScreen(contohBarang.first(), "Sab, 12 – Sel, 15 Des · 3 hari", danaDitahan = true, onKembali = {}) }
+    RentechTheme { ChatPemilikScreen(pratinjauBarang.first(), pratinjauPemilik, "Sab, 12 – Sel, 15 Des · 3 hari", danaDitahan = true, onKembali = {}) }
 }

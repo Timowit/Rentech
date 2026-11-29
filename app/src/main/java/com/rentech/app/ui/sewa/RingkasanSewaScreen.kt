@@ -132,5 +132,5 @@ fun RincianBiaya(
 @Preview(heightDp = 917, widthDp = 412)
 @Composable
 private fun RingkasanPreview() {
-    RentechTheme { RingkasanSewaScreen(DraftSewa(), {}, {}) }
+    RentechTheme { RingkasanSewaScreen(draftPratinjau(), {}, {}) }
 }

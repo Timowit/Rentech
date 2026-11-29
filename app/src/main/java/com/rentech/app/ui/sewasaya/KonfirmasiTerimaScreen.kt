@@ -34,6 +34,13 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.rentech.app.R
+import com.rentech.app.data.Pesanan
+import com.rentech.app.data.RentechApi
+import com.rentech.app.data.pratinjauPesanan
+import com.rentech.app.ui.komponen.FotoUrl
+import com.rentech.app.ui.komponen.PesanGalat
+import com.rentech.app.ui.komponen.rememberAksi
+import com.rentech.app.ui.sewa.tanggalLengkap
 import com.rentech.app.ui.komponen.Ikon
 import com.rentech.app.ui.komponen.KotakCentang
 import com.rentech.app.ui.komponen.Tombol
@@ -52,35 +59,37 @@ import com.rentech.app.ui.theme.Teks
 import com.rentech.app.ui.theme.TextPrimary
 import com.rentech.app.ui.theme.TextSecondary
 
+/** D02. Penyewa mengecek barang lalu mengonfirmasi. Server mengubah sewa jadi berjalan dan meneruskan dana ke pemilik. */
 @Composable
-fun KonfirmasiTerimaScreen(draft: DraftSewa, onKembali: () -> Unit, onKonfirmasi: () -> Unit) {
-    val b = draft.barang
-    val periksa = listOf(
-        "Kondisi fisik sesuai foto di aplikasi",
-        "Kelengkapan sesuai (${b.kelengkapan.replaceFirstChar { it.lowercase() }})",
-        "Menyala dan berfungsi normal saat diuji",
-    )
-    val tercentang = remember { mutableStateListOf(false, false, false) }
-    var fotoKelengkapan by rememberSaveable { mutableStateOf<String?>(null) }
-    val pilihFoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
-        if (uri != null) fotoKelengkapan = uri.toString()
+fun KonfirmasiTerimaScreen(pesanan: Pesanan, onKembali: () -> Unit, onSelesai: () -> Unit) {
+    val b = pesanan.barang
+    val periksa = buildList {
+        add("Kondisi fisik sesuai foto di aplikasi")
+        if (b.kelengkapan.isNotBlank()) add("Kelengkapan sesuai (${b.kelengkapan.replaceFirstChar { it.lowercase() }})")
+        add("Menyala dan berfungsi normal saat diuji")
     }
+    val tercentang = remember { mutableStateListOf(*Array(periksa.size) { false }) }
+    val aksi = rememberAksi()
 
     KerangkaSewa(
         judul = "Serah terima barang",
         onKembali = onKembali,
         aksi = {
+            PesanGalat(aksi.galat)
             Tombol(
-                "Konfirmasi diterima",
-                onClick = onKonfirmasi,
+                if (aksi.sibuk) "Mengirim…" else "Konfirmasi diterima",
+                onClick = { aksi.jalankan({ RentechApi.konfirmasiDiterima(pesanan.id) }) { onSelesai() } },
                 modifier = Modifier.fillMaxWidth(),
-                aktif = tercentang.all { it },
+                aktif = tercentang.all { it } && !aksi.sibuk,
             )
         },
     ) {
-        KartuBarangSewa(b) { Text(rentangLengkap(draft), style = Teks.Keterangan, color = TextSecondary) }
+        KartuBarangSewa(b) {
+            Text("${tanggalLengkap(pesanan.tanggalMulai)} – ${tanggalLengkap(pesanan.tanggalSelesai)}", style = Teks.Keterangan, color = TextSecondary)
+        }
         Text(
-            "Cek barang sebelum menerima. Dana diteruskan ke pemilik setelah kamu mengonfirmasi.",
+            if (pesanan.tunai) "Cek barang sebelum menerima, lalu bayar tunai ke pemilik."
+            else "Cek barang sebelum menerima. Dana diteruskan ke pemilik setelah kamu mengonfirmasi.",
             style = Teks.Isi,
             color = TextSecondary,
         )
@@ -106,45 +115,16 @@ fun KonfirmasiTerimaScreen(draft: DraftSewa, onKembali: () -> Unit, onKonfirmasi
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Bukti foto", style = Teks.Label, color = TextPrimary)
-            Row(horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-                FotoBukti(b.foto, "Foto kondisi", Modifier.weight(1f))
-                val bentuk = RoundedCornerShape(18.dp)
-                val ada = fotoKelengkapan != null
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .height(110.dp)
-                        .clip(bentuk)
-                        .background(if (ada) SuccessContainer else PrimaryContainer)
-                        .border(1.5.dp, if (ada) Success else Primary, bentuk)
-                        .clickable {
-                            pilihFoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        },
-                    verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Ikon(
-                        if (ada) R.drawable.ikon_check_circle_fill else R.drawable.ikon_add_a_photo,
-                        if (ada) Success else Primary,
-                        ukuran = 22.dp,
-                    )
-                    Text("Foto kelengkapan", style = Teks.Label, color = if (ada) Success else Primary)
-                }
-            }
+            Text("Bandingkan dengan foto di aplikasi", style = Teks.Label, color = TextPrimary)
+            FotoBukti(b.foto, "Foto dari pemilik", Modifier.fillMaxWidth())
         }
     }
 }
 
 @Composable
-private fun FotoBukti(foto: Int, label: String, modifier: Modifier) {
-    Box(modifier.height(110.dp).clip(RoundedCornerShape(18.dp))) {
-        Image(
-            painterResource(foto),
-            contentDescription = label,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
+private fun FotoBukti(foto: Any?, label: String, modifier: Modifier) {
+    Box(modifier.height(178.dp).clip(RoundedCornerShape(18.dp))) {
+        FotoUrl(foto, Modifier.fillMaxSize())
         Row(
             Modifier
                 .align(Alignment.BottomStart)
@@ -163,5 +143,5 @@ private fun FotoBukti(foto: Int, label: String, modifier: Modifier) {
 @Preview(heightDp = 917, widthDp = 412)
 @Composable
 private fun KonfirmasiTerimaPreview() {
-    RentechTheme { KonfirmasiTerimaScreen(DraftSewa(), {}, {}) }
+    RentechTheme { KonfirmasiTerimaScreen(pratinjauPesanan, {}, {}) }
 }

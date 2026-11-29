@@ -23,6 +23,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.rentech.app.R
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import com.rentech.app.data.RentechApi
+import com.rentech.app.data.bacaFotoUntukUnggah
+import com.rentech.app.ui.komponen.FotoKotak
+import com.rentech.app.ui.komponen.KolomIsian
+import com.rentech.app.ui.komponen.PesanGalat
+import com.rentech.app.ui.komponen.rememberAksi
 import com.rentech.app.ui.komponen.BilahAtas
 import com.rentech.app.ui.komponen.Ikon
 import com.rentech.app.ui.komponen.IndikatorLangkah
@@ -42,14 +54,26 @@ import com.rentech.app.ui.theme.TextPrimary
 import com.rentech.app.ui.theme.TextSecondary
 import com.rentech.app.ui.theme.TextTertiary
 
+/** A05. KTP dan swafoto dipilih dari galeri, NIK diisi, lalu dikirim ke server untuk diperiksa admin. */
 @Composable
 fun VerifikasiIdentitasScreen(
     onKembali: () -> Unit,
     onKirim: () -> Unit,
 ) {
-    var ktpTerunggah by rememberSaveable { mutableStateOf(true) }
-    var swafotoTerunggah by rememberSaveable { mutableStateOf(false) }
-    val lengkap = ktpTerunggah && swafotoTerunggah
+    val context = LocalContext.current
+    var ktp by rememberSaveable { mutableStateOf<String?>(null) }
+    var swafoto by rememberSaveable { mutableStateOf<String?>(null) }
+    var nik by rememberSaveable { mutableStateOf("") }
+    val aksi = rememberAksi()
+    val lengkap = ktp != null && swafoto != null && nik.length == PANJANG_NIK
+
+    val pilihKtp = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+        if (uri != null) ktp = uri.toString()
+    }
+    val pilihSwafoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+        if (uri != null) swafoto = uri.toString()
+    }
+    val hanyaFoto = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
 
     KerangkaLayar(
         bilahAtas = { BilahAtas("Verifikasi identitas", onKembali) },
@@ -57,12 +81,28 @@ fun VerifikasiIdentitasScreen(
         bawah = {
             if (!lengkap) {
                 Text(
-                    if (!ktpTerunggah) "Menunggu foto KTP" else "Menunggu swafoto dengan KTP",
+                    when {
+                        ktp == null -> "Menunggu foto KTP"
+                        swafoto == null -> "Menunggu swafoto dengan KTP"
+                        else -> "NIK harus $PANJANG_NIK angka"
+                    },
                     style = Teks.Keterangan,
                     color = TextTertiary,
                 )
             }
-            Tombol("Kirim untuk diperiksa", onClick = onKirim, aktif = lengkap, modifier = Modifier.fillMaxWidth())
+            PesanGalat(aksi.galat)
+            Tombol(
+                if (aksi.sibuk) "Mengunggah…" else "Kirim untuk diperiksa",
+                onClick = {
+                    aksi.jalankan({
+                        val fotoKtp = bacaFotoUntukUnggah(context, Uri.parse(ktp))
+                        val fotoSwafoto = bacaFotoUntukUnggah(context, Uri.parse(swafoto))
+                        RentechApi.kirimVerifikasi(nik, fotoKtp, fotoSwafoto)
+                    }) { onKirim() }
+                },
+                aktif = lengkap && !aksi.sibuk,
+                modifier = Modifier.fillMaxWidth(),
+            )
         },
     ) {
         IndikatorLangkah(langkah = 2, total = 3)
@@ -76,22 +116,25 @@ fun VerifikasiIdentitasScreen(
             )
         }
 
+        KolomIsian(
+            "NIK", nik, { nik = it.filter(Char::isDigit).take(PANJANG_NIK) }, "16 angka sesuai KTP",
+            jenisKeyboard = KeyboardType.Number,
+        )
+
         Column(verticalArrangement = Arrangement.spacedBy(13.dp)) {
             KartuDokumen(
                 judul = "Foto KTP",
                 keterangan = "Pastikan NIK dan foto terbaca jelas",
-                namaBerkas = "ktp.jpg",
                 ikon = R.drawable.ikon_badge,
-                terunggah = ktpTerunggah,
-                onUnggah = { ktpTerunggah = !ktpTerunggah },
+                foto = ktp,
+                onUnggah = { pilihKtp.launch(hanyaFoto) },
             )
             KartuDokumen(
                 judul = "Swafoto dengan KTP",
                 keterangan = "Wajah dan KTP terlihat dalam satu foto",
-                namaBerkas = "swafoto.jpg",
                 ikon = R.drawable.ikon_photo_camera,
-                terunggah = swafotoTerunggah,
-                onUnggah = { swafotoTerunggah = !swafotoTerunggah },
+                foto = swafoto,
+                onUnggah = { pilihSwafoto.launch(hanyaFoto) },
             )
         }
 
@@ -105,7 +148,7 @@ fun VerifikasiIdentitasScreen(
         ) {
             Ikon(R.drawable.ikon_lock, TextSecondary, ukuran = 20.dp)
             Text(
-                "Dokumen dienkripsi dan hanya dipakai untuk verifikasi. Tidak ditampilkan ke pengguna lain.",
+                "Dokumen hanya dipakai untuk verifikasi dan tidak ditampilkan ke pengguna lain.",
                 style = Teks.Keterangan,
                 color = TextSecondary,
                 modifier = Modifier.weight(1f),
@@ -114,15 +157,18 @@ fun VerifikasiIdentitasScreen(
     }
 }
 
+private const val PANJANG_NIK = 16
+
 @Composable
 private fun KartuDokumen(
     judul: String,
     keterangan: String,
-    namaBerkas: String,
     @DrawableRes ikon: Int,
-    terunggah: Boolean,
+    /** Uri foto yang dipilih, atau null. */
+    foto: String?,
     onUnggah: () -> Unit,
 ) {
+    val terunggah = foto != null
     Row(
         Modifier
             .fillMaxWidth()
@@ -132,20 +178,20 @@ private fun KartuDokumen(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (terunggah) {
-            WadahIkon(R.drawable.ikon_check_circle_fill, Success, SuccessContainer)
+            FotoKotak(foto, 44.dp)
         } else {
             WadahIkon(ikon, Primary, PrimaryContainer)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(judul, style = Teks.IsiTebal, color = TextPrimary)
             Text(
-                if (terunggah) "Terunggah · $namaBerkas" else keterangan,
+                if (terunggah) "Foto dipilih" else keterangan,
                 style = Teks.Keterangan,
                 color = if (terunggah) Success else TextSecondary,
             )
         }
         TombolKecil(
-            teks = if (terunggah) "Ganti" else "Unggah",
+            teks = if (terunggah) "Ganti" else "Pilih foto",
             latar = if (terunggah) SurfaceVariant else Primary,
             warnaTeks = if (terunggah) TextPrimary else OnPrimary,
             onClick = onUnggah,
