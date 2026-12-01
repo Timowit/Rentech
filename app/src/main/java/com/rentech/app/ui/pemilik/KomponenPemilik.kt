@@ -73,7 +73,7 @@ fun RingkasBarang(foto: Any?, nama: String, keterangan: String) {
 /** Data layar pemilik: barang miliknya dan pesanan yang masuk untuk barang itu. */
 data class DataPemilik(val barang: List<Barang>, val pesanan: List<Pesanan>) {
     val baru: List<Pesanan> get() = pesanan.filter { it.status == "menunggu_pemilik" }
-    val berjalan: List<Pesanan> get() = pesanan.filter { it.status in setOf("diterima_pemilik", "berjalan") }
+    val berjalan: List<Pesanan> get() = pesanan.filter { it.status in setOf("diterima_pemilik", "berjalan", "sengketa") }
     val selesai: List<Pesanan> get() = pesanan.filter { it.status in setOf("selesai", "ditolak_pemilik", "dibatalkan") }
 
     /** Pesanan yang sedang memakai barang ini, kalau ada. */

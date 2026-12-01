@@ -22,6 +22,7 @@ import com.rentech.app.ui.notifikasi.NotifikasiScreen
 import com.rentech.app.ui.notifikasi.TujuanNotifikasi
 import com.rentech.app.ui.pemilik.BerandaPemilikScreen
 import com.rentech.app.ui.pemilik.HargaKetersediaanScreen
+import com.rentech.app.ui.pemilik.PengembalianScreen
 import com.rentech.app.ui.pemilik.PermintaanScreen
 import androidx.compose.runtime.LaunchedEffect
 import android.net.Uri
@@ -112,6 +113,7 @@ object Rute {
     const val TAMBAH_BARANG = "tambah_barang"
     const val HARGA_BARANG = "harga_barang"
     const val PERMINTAAN = "permintaan"
+    const val PENGEMBALIAN = "pengembalian"
     const val PROFIL = "profil"
     const val BANTUAN = "bantuan"
     const val NOTIFIKASI = "notifikasi"
@@ -486,8 +488,17 @@ fun RentechNavHost() {
                 onChat = { p ->
                     bukaChat(KonteksChat(p.barang, p.penyewa, keteranganPesanan(p), danaDitahan(p), dengan = p.penyewa.id))
                 },
+                onBarangKembali = { p ->
+                    pesananTerpilih = p
+                    nav.navigate(Rute.PENGEMBALIAN)
+                },
                 onPilihTab = { nav.bukaTabPemilik(it) },
             )
+        }
+        composable(Rute.PENGEMBALIAN) {
+            val pesanan = pesananTerpilih ?: return@composable KembaliOtomatis(nav)
+            // Setelah terkirim, daftar permintaan dibuka ulang supaya statusnya langsung berubah.
+            PengembalianScreen(pesanan, onKembali = { nav.popBackStack() }, onSelesai = { nav.bukaTabPemilik(2) })
         }
         composable(Rute.PROFIL) {
             val dataAkun = rememberMuat { RentechApi.saya().also { akun = it } }
