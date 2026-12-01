@@ -1,5 +1,7 @@
 package com.rentech.app.ui.jelajah
 
+import com.rentech.app.ui.theme.SurfaceVariant
+import com.rentech.app.ui.komponen.PetaOsm
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -109,6 +111,7 @@ fun DetailBarangScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Lencana(barang.kategori, OnPrimaryContainer, PrimaryContainer)
                         Lencana("Tersedia", Success, SuccessContainer)
+                        Lencana("Kondisi ${barang.kondisi.lowercase()}", TextSecondary, SurfaceVariant)
                     }
                     Text(barang.nama, style = Teks.Judul, color = TextPrimary)
                     Text(barang.kelengkapan, style = Teks.Isi, color = TextSecondary)
@@ -155,6 +158,21 @@ fun DetailBarangScreen(
                         )
                     }
                     Ikon(R.drawable.ikon_chevron_right, TextTertiary, ukuran = 20.dp)
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Lokasi barang", style = Teks.JudulBilah, color = TextPrimary)
+                    PetaOsm(
+                        barang.lat, barang.lon,
+                        Modifier.fillMaxWidth().height(178.dp),
+                        radiusMeter = 1_200.0,
+                        label = barang.lokasi,
+                    )
+                    Text(
+                        "Sekitar ${barang.lokasi}, ${barang.jarak} dari lokasimu. Titik serah terima dibagikan pemilik lewat chat.",
+                        style = Teks.Keterangan,
+                        color = TextSecondary,
+                    )
                 }
 
                 Column(

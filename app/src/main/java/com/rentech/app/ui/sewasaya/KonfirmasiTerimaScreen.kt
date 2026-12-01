@@ -1,5 +1,8 @@
 package com.rentech.app.ui.sewasaya
 
+import androidx.compose.ui.platform.LocalContext
+import com.rentech.app.data.bacaFotoUntukUnggah
+import com.rentech.app.ui.komponen.DeretFoto
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -59,6 +62,9 @@ import com.rentech.app.ui.theme.Teks
 import com.rentech.app.ui.theme.TextPrimary
 import com.rentech.app.ui.theme.TextSecondary
 
+/** Sama dengan batas file per unggahan di server. */
+const val MAKS_FOTO_KONDISI = 6
+
 /** D02. Penyewa mengecek barang lalu mengonfirmasi. Server mengubah sewa jadi berjalan dan meneruskan dana ke pemilik. */
 @Composable
 fun KonfirmasiTerimaScreen(pesanan: Pesanan, onKembali: () -> Unit, onSelesai: () -> Unit) {
@@ -69,6 +75,8 @@ fun KonfirmasiTerimaScreen(pesanan: Pesanan, onKembali: () -> Unit, onSelesai: (
         add("Menyala dan berfungsi normal saat diuji")
     }
     val tercentang = remember { mutableStateListOf(*Array(periksa.size) { false }) }
+    val fotoKondisi = remember { mutableStateListOf<String>() }
+    val context = LocalContext.current
     val aksi = rememberAksi()
 
     KerangkaSewa(
@@ -78,7 +86,12 @@ fun KonfirmasiTerimaScreen(pesanan: Pesanan, onKembali: () -> Unit, onSelesai: (
             PesanGalat(aksi.galat)
             Tombol(
                 if (aksi.sibuk) "Mengirim…" else "Konfirmasi diterima",
-                onClick = { aksi.jalankan({ RentechApi.konfirmasiDiterima(pesanan.id) }) { onSelesai() } },
+                onClick = {
+                    aksi.jalankan({
+                        val foto = fotoKondisi.map { bacaFotoUntukUnggah(context, Uri.parse(it)) }
+                        RentechApi.konfirmasiDiterima(pesanan.id, foto)
+                    }) { onSelesai() }
+                },
                 modifier = Modifier.fillMaxWidth(),
                 aktif = tercentang.all { it } && !aksi.sibuk,
             )
@@ -118,6 +131,12 @@ fun KonfirmasiTerimaScreen(pesanan: Pesanan, onKembali: () -> Unit, onSelesai: (
             Text("Bandingkan dengan foto di aplikasi", style = Teks.Label, color = TextPrimary)
             FotoBukti(b.foto, "Foto dari pemilik", Modifier.fillMaxWidth())
         }
+        DeretFoto(
+            "Foto kondisi saat diterima",
+            fotoKondisi,
+            maks = MAKS_FOTO_KONDISI,
+            keterangan = "Disarankan. Foto ini hanya dilihat tim Rentech kalau ada laporan kerusakan.",
+        )
     }
 }
 

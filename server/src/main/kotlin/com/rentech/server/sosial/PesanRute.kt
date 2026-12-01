@@ -24,10 +24,18 @@ import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.jetbrains.exposed.v1.jdbc.update
 
-/** Sama bentuknya dengan Pesan di ChatPemilikScreen.kt, ditambah id untuk polling. */
-@Serializable data class PesanDto(val id: Int, val teks: String, val waktu: String, val keluar: Boolean)
+/** Sama bentuknya dengan Pesan di Model.kt aplikasi, ditambah id untuk polling. [lat]/[lon] = lokasi yang dibagikan. */
+@Serializable data class PesanDto(
+    val id: Int,
+    val teks: String,
+    val waktu: String,
+    val keluar: Boolean,
+    val lat: Double? = null,
+    val lon: Double? = null,
+)
 
-@Serializable data class TeksMasuk(val teks: String)
+/** [lat] dan [lon] diisi berdua untuk berbagi lokasi serah terima. */
+@Serializable data class TeksMasuk(val teks: String, val lat: Double? = null, val lon: Double? = null)
 
 /**
  * Lawan bicara dalam percakapan sebuah barang.
@@ -50,7 +58,12 @@ fun Route.rutPesan() = authenticate("app") {
             val antara = ((Pesan.pengirim eq saya) and (Pesan.penerima eq lawan)) or ((Pesan.pengirim eq lawan) and (Pesan.penerima eq saya))
             val hasil = Pesan.selectAll().where { (Pesan.barang eq barangId) and antara and (Pesan.id greater setelah) }
                 .orderBy(Pesan.id, SortOrder.ASC)
-                .map { PesanDto(it[Pesan.id].value, it[Pesan.teks], jam(it[Pesan.dibuat]), keluar = it[Pesan.pengirim].value == saya) }
+                .map {
+                    PesanDto(
+                        it[Pesan.id].value, it[Pesan.teks], jam(it[Pesan.dibuat]),
+                        keluar = it[Pesan.pengirim].value == saya, lat = it[Pesan.lat], lon = it[Pesan.lon],
+                    )
+                }
             Pesan.update({ (Pesan.barang eq barangId) and (Pesan.pengirim eq lawan) and (Pesan.penerima eq saya) }) { it[dibaca] = true }
             hasil
         }
@@ -61,7 +74,12 @@ fun Route.rutPesan() = authenticate("app") {
         val barangId = call.parameters["barangId"]?.toIntOrNull() ?: throw Gagal(HttpStatusCode.NotFound, "Barang tidak ditemukan")
         val saya = call.penggunaId()
         val lawan = call.lawan(barangId, saya)
-        val teks = call.receive<TeksMasuk>().teks.trim()
+        val masuk = call.receive<TeksMasuk>()
+        if ((masuk.lat == null) != (masuk.lon == null)) throw Gagal(HttpStatusCode.BadRequest, "Lokasi tidak lengkap")
+        if (masuk.lat != null && (masuk.lat !in -90.0..90.0 || masuk.lon!! !in -180.0..180.0)) {
+            throw Gagal(HttpStatusCode.BadRequest, "Lokasi tidak valid")
+        }
+        val teks = masuk.teks.trim().ifEmpty { if (masuk.lat != null) "Lokasi dibagikan" else "" }
         if (teks.isEmpty()) throw Gagal(HttpStatusCode.BadRequest, "Pesan masih kosong")
         transaction {
             Pesan.insert {
@@ -69,6 +87,8 @@ fun Route.rutPesan() = authenticate("app") {
                 it[pengirim] = saya
                 it[penerima] = lawan
                 it[Pesan.teks] = teks
+                it[lat] = masuk.lat
+                it[lon] = masuk.lon
             }
         }
         call.respond(HttpStatusCode.Created)

@@ -8,6 +8,7 @@ import com.rentech.server.db.Kategori
 import com.rentech.server.db.Pengguna
 import com.rentech.server.db.Pesanan
 import com.rentech.server.foto.Penyimpanan
+import com.rentech.server.foto.fotoBerurutan
 import com.rentech.server.foto.terimaMultipart
 import com.rentech.server.pesanan.STATUS_MEMBLOKIR
 import io.ktor.http.HttpStatusCode
@@ -46,11 +47,18 @@ data class BarangDto(
     val foto: List<String>,
     val hargaPerHari: Long,
     val deposit: Long,
-    val jarak: String,
     val kelengkapan: String,
+    /** Salah satu [KONDISI_BARANG]. */
+    val kondisi: String,
+    /** Kecamatan pemilik. [lat]/[lon] adalah titik tengah kecamatan itu, bukan alamat pemilik. */
     val lokasi: String,
+    val lat: Double,
+    val lon: Double,
     val pemilik: PenggunaRingkasDto,
 )
+
+/** Sama dengan pilihanKondisi di aplikasi dan check di V4__kondisi_barang.sql. */
+val KONDISI_BARANG = listOf("Baru", "Sangat baik", "Baik")
 
 @Serializable
 data class ProfilPemilikDto(val pemilik: PenggunaRingkasDto, val barang: List<BarangDto>)
@@ -86,9 +94,11 @@ fun daftarBarang(filter: Op<Boolean>): List<BarangDto> {
             foto = foto[id].orEmpty(),
             hargaPerHari = it[Barang.hargaPerHari],
             deposit = it[Barang.deposit],
-            jarak = it[Barang.jarakDemo],
             kelengkapan = it[Barang.kelengkapan],
+            kondisi = it[Barang.kondisi],
             lokasi = it[Barang.lokasi],
+            lat = it[Barang.lat],
+            lon = it[Barang.lon],
             pemilik = ringkas(it),
         )
     }
@@ -159,7 +169,14 @@ fun Route.rutBarang(penyimpanan: Penyimpanan) {
             val kategori = m.teksWajib("kategori").trim()
             val harga = m.teksWajib("hargaPerHari").toLongOrNull()?.takeIf { it > 0 } ?: throw Gagal(HttpStatusCode.BadRequest, "Harga per hari tidak valid")
             val deposit = m.teks["deposit"]?.toLongOrNull()?.takeIf { it >= 0 } ?: 0
-            val fotoMasuk = m.file.filterKeys { it.startsWith("foto") }.toSortedMap().values.toList()
+            // Kecamatan dipilih pemilik di aplikasi dari GET /lokasi. Kosong = lokasi bawaan.
+            val lokasi = m.teks["lokasi"]?.takeIf { it.isNotBlank() }
+                ?.let { kecamatan(it) ?: throw Gagal(HttpStatusCode.BadRequest, "Pilih kecamatan dari daftar") }
+                ?: kecamatan(LOKASI_BAWAAN)!!
+            val kondisi = m.teks["kondisi"]?.trim()?.takeIf { it.isNotEmpty() }?.let { k ->
+                KONDISI_BARANG.firstOrNull { it.equals(k, ignoreCase = true) } ?: throw Gagal(HttpStatusCode.BadRequest, "Kondisi barang tidak dikenal")
+            } ?: "Baik"
+            val fotoMasuk = m.fotoBerurutan()
             if (fotoMasuk.isEmpty()) throw Gagal(HttpStatusCode.BadRequest, "Tambahkan minimal satu foto barang")
             val path = fotoMasuk.map { penyimpanan.simpan(it, privat = false) }
             val barangId = transaction {
@@ -172,6 +189,10 @@ fun Route.rutBarang(penyimpanan: Penyimpanan) {
                     it[hargaPerHari] = harga
                     it[Barang.deposit] = deposit
                     it[kelengkapan] = m.teks["kelengkapan"].orEmpty().trim()
+                    it[Barang.kondisi] = kondisi
+                    it[Barang.lokasi] = lokasi.nama
+                    it[lat] = lokasi.lat
+                    it[lon] = lokasi.lon
                 }.value
                 path.forEachIndexed { i, p -> FotoBarang.insert { it[barang] = baru; it[FotoBarang.path] = p; it[urutan] = i } }
                 baru

@@ -51,21 +51,27 @@ import kotlinx.coroutines.delay
 
 private const val PANJANG_KODE = 6
 
-/** Sama dengan KODE_OTP_DEV di server. Hapus catatannya setelah SMS sungguhan dipasang. */
-private const val KODE_UJI_COBA = "123456"
+/** Sama dengan JEDA_KIRIM_ULANG di server. */
+private const val JEDA_KIRIM_ULANG = 45
 
+/**
+ * Kode 6 digit yang dikirim server lewat WhatsApp ke nomor HP akun [email].
+ * [catatanAwal] dari server: ke nomor mana kodenya dikirim, atau kode uji coba selama OTP_DEV.
+ */
 @Composable
 fun OtpScreen(
     email: String,
-    nomorHp: String,
+    catatanAwal: String,
     onKembali: () -> Unit,
     onVerifikasi: (Akun) -> Unit,
     onGantiNomor: () -> Unit,
 ) {
     var kode by rememberSaveable { mutableStateOf("") }
-    var sisaDetik by rememberSaveable { mutableIntStateOf(45) }
+    var sisaDetik by rememberSaveable { mutableIntStateOf(JEDA_KIRIM_ULANG) }
+    var catatan by rememberSaveable { mutableStateOf(catatanAwal) }
     val fokus = remember { FocusRequester() }
     val aksi = rememberAksi()
+    val kirimUlang = rememberAksi()
 
     LaunchedEffect(Unit) { fokus.requestFocus() }
     LaunchedEffect(sisaDetik) {
@@ -79,7 +85,7 @@ fun OtpScreen(
         bilahAtas = { BilahAtas("", onKembali) },
         paddingIsi = PaddingValues(21.dp),
         bawah = {
-            PesanGalat(aksi.galat)
+            PesanGalat(aksi.galat ?: kirimUlang.galat)
             Tombol(
                 if (aksi.sibuk) "Memeriksa…" else "Verifikasi",
                 onClick = { aksi.jalankan({ RentechApi.verifikasiOtp(email, kode) }, onVerifikasi) },
@@ -96,9 +102,8 @@ fun OtpScreen(
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Masukkan kode verifikasi", style = Teks.Judul, color = TextPrimary)
-            Text("Kami mengirim 6 digit kode ke $nomorHp.", style = Teks.Isi, color = TextSecondary)
-            // Server belum tersambung ke penyedia SMS. Selama uji coba, kodenya tetap.
-            Text("Selama uji coba, SMS belum dikirim. Pakai kode $KODE_UJI_COBA.", style = Teks.Keterangan, color = Primary)
+            Text("Masukkan 6 digit kode verifikasi nomor HP kamu.", style = Teks.Isi, color = TextSecondary)
+            if (catatan.isNotBlank()) Text(catatan, style = Teks.Keterangan, color = Primary)
         }
 
         BasicTextField(
@@ -128,7 +133,16 @@ fun OtpScreen(
                     color = TextTertiary,
                 )
             } else {
-                TautanTeks("Kirim ulang kode", onClick = { sisaDetik = 45 })
+                TautanTeks(
+                    if (kirimUlang.sibuk) "Mengirim…" else "Kirim ulang kode",
+                    onClick = {
+                        kirimUlang.jalankan({ RentechApi.kirimUlangOtp(email) }) { hasil ->
+                            catatan = hasil.catatan
+                            kode = ""
+                            sisaDetik = JEDA_KIRIM_ULANG
+                        }
+                    },
+                )
             }
         }
     }
@@ -152,5 +166,5 @@ private fun KotakDigit(digit: String?, aktif: Boolean, modifier: Modifier = Modi
 @Preview(heightDp = 917, widthDp = 412)
 @Composable
 private fun OtpPreview() {
-    RentechTheme { OtpScreen("nama@email.com", "0812 •••• 7890", {}, {}, {}) }
+    RentechTheme { OtpScreen("nama@email.com", "Kode dikirim lewat WhatsApp ke 0812•••7890.", {}, {}, {}) }
 }

@@ -24,7 +24,8 @@ class SeedTest {
             val kamera = barang.first { it.id == barang.minOf { b -> b.id } }
             assertEquals("Kamera mirrorless full-frame", kamera.nama)
             assertEquals(350_000, kamera.hargaPerHari)
-            assertEquals("1,2 km", kamera.jarak)
+            assertEquals("Medan Baru", kamera.lokasi)
+            assertEquals(3.5735, kamera.lat)
             assertEquals(HttpStatusCode.OK, klien.get(kamera.foto.first()).status)
             assertEquals(8, klien.get("/kategori").body<List<String>>().size)
         }

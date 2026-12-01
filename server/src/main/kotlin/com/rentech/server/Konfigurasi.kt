@@ -14,6 +14,8 @@ data class Konfigurasi(
     val adminSandi: String?,
     val otpDev: Boolean,
     val fotoDir: Path,
+    /** Token API Fonnte untuk mengirim kode lewat WhatsApp. Kosong = kode tidak bisa dikirim (kecuali OTP_DEV). */
+    val fonnteToken: String? = null,
 ) {
     companion object {
         fun dariEnv(env: Map<String, String> = System.getenv()): Konfigurasi {
@@ -29,6 +31,7 @@ data class Konfigurasi(
                 adminSandi = env["ADMIN_SANDI"]?.takeIf { it.isNotBlank() },
                 otpDev = env["OTP_DEV"] == "true",
                 fotoDir = Paths.get(env["FOTO_DIR"] ?: "data/foto"),
+                fonnteToken = env["FONNTE_TOKEN"]?.takeIf { it.isNotBlank() },
             )
         }
     }

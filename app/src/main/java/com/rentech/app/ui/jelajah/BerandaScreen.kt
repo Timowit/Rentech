@@ -1,5 +1,14 @@
 package com.rentech.app.ui.jelajah
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import com.rentech.app.data.LokasiSaya
+import com.rentech.app.ui.komponen.PilihKecamatanSheet
+import com.rentech.app.ui.komponen.TombolLokasi
+import kotlinx.coroutines.launch
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -77,8 +86,11 @@ fun BerandaScreen(
     onKategori: (String) -> Unit,
     onBarang: (Barang) -> Unit,
     onLihatSemua: () -> Unit,
+    onNotifikasi: () -> Unit,
     onPilihTab: (Int) -> Unit,
 ) {
+    var pilihLokasi by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().background(Background)) {
         Column(
             Modifier
@@ -89,7 +101,7 @@ fun BerandaScreen(
             verticalArrangement = Arrangement.spacedBy(34.dp),
         ) {
             val sisi = Modifier.padding(horizontal = 21.dp)
-            BilahAtasBeranda(sisi)
+            BilahAtasBeranda(sisi, onLokasi = { pilihLokasi = true }, onNotifikasi = onNotifikasi)
             Pembuka(onCari, onFilter, sisi)
             HeroPerlindungan(onCaraKerja, sisi)
             Column(sisi, verticalArrangement = Arrangement.spacedBy(13.dp)) {
@@ -118,7 +130,7 @@ fun BerandaScreen(
                         contentPadding = PaddingValues(horizontal = 21.dp),
                         horizontalArrangement = Arrangement.spacedBy(13.dp),
                     ) {
-                        items(daftar.take(6), key = { it.id }) { b ->
+                        items(daftar.sortedBy { it.jarakKm }.take(6), key = { it.id }) { b ->
                             KartuBarang(b, onClick = { onBarang(b) }, modifier = Modifier.width(178.dp))
                         }
                     }
@@ -128,10 +140,20 @@ fun BerandaScreen(
         }
         NavigasiBawah(TabPenyewa, terpilih = 0, onPilih = onPilihTab)
     }
+
+    if (pilihLokasi) {
+        PilihKecamatanSheet(
+            judul = "Lokasi kamu",
+            terpilih = LokasiSaya.nama,
+            onTutup = { pilihLokasi = false },
+            onPilih = { k -> scope.launch { LokasiSaya.pilih(k); pilihLokasi = false } },
+            denganGps = true,
+        )
+    }
 }
 
 @Composable
-private fun BilahAtasBeranda(modifier: Modifier) {
+private fun BilahAtasBeranda(modifier: Modifier, onLokasi: () -> Unit, onNotifikasi: () -> Unit) {
     Row(
         modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -139,20 +161,8 @@ private fun BilahAtasBeranda(modifier: Modifier) {
     ) {
         Image(painterResource(R.drawable.logo_rentech), contentDescription = "Rentech")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(
-                Modifier
-                    .height(36.dp)
-                    .kartu()
-                    .clickable { }
-                    .padding(start = 10.dp, end = 13.dp),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Ikon(R.drawable.ikon_location_on, Primary, ukuran = 16.dp)
-                Text("Jakarta Selatan", style = Teks.Label, color = TextPrimary)
-                Ikon(R.drawable.ikon_keyboard_arrow_down, TextTertiary, ukuran = 16.dp)
-            }
-            TombolBulat(R.drawable.ikon_notifications, onClick = { })
+            TombolLokasi(LokasiSaya.nama, onClick = onLokasi)
+            TombolBulat(R.drawable.ikon_notifications, onClick = onNotifikasi)
         }
     }
 }
@@ -295,5 +305,5 @@ fun AlasanAman(@DrawableRes ikon: Int, judul: String, isi: String, gayaIsi: Text
 @Preview(heightDp = 1525, widthDp = 412)
 @Composable
 private fun BerandaPreview() {
-    RentechTheme { BerandaScreen(muatContoh(pratinjauBarang), {}, {}, {}, {}, {}, {}, {}) }
+    RentechTheme { BerandaScreen(muatContoh(pratinjauBarang), {}, {}, {}, {}, {}, {}, {}, {}) }
 }

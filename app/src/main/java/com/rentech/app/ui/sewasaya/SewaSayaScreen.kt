@@ -120,12 +120,23 @@ private fun tahapan(p: Pesanan): List<Tahap> = buildList {
             }
         )
     }
-    val diterimaPemilik = p.status in setOf("diterima_pemilik", "berjalan")
+    val diterimaPemilik = p.status in setOf("diterima_pemilik", "berjalan", "sengketa", "selesai")
     add(Tahap("Pemilik menerima pesanan", if (diterimaPemilik) "Diterima" else "Menunggu pemilik", diterimaPemilik))
-    val berjalan = p.status == "berjalan"
+    val berjalan = p.status in setOf("berjalan", "sengketa", "selesai")
     add(Tahap("Konfirmasi barang diterima", if (berjalan) "Sudah kamu konfirmasi" else "Setelah barang kamu cek", berjalan))
-    add(Tahap("Barang dikembalikan", tanggalPendek(p.tanggalSelesai), false))
-    add(Tahap("Deposit dikembalikan", if (p.tunai) "Langsung dari pemilik" else "Setelah barang dicek pemilik", false))
+    val kembali = p.status in setOf("sengketa", "selesai")
+    add(Tahap("Barang dikembalikan", if (kembali) "Diterima pemilik" else "Paling lambat ${tanggalPendek(p.tanggalSelesai)}", kembali))
+    add(tahapDeposit(p))
+}
+
+/** Tahap deposit sesuai keputusan pemilik atau tim Rentech. */
+private fun tahapDeposit(p: Pesanan): Tahap = when {
+    p.status == "sengketa" -> Tahap("Deposit diperiksa tim Rentech", "Pemilik melaporkan: ${p.laporanKerusakan.orEmpty()}", false)
+    p.statusDeposit == "dikembalikan" ->
+        Tahap("Deposit dikembalikan", rupiah(p.deposit) + if (p.tunai) " · tunai dari pemilik" else " · ke rekeningmu", true)
+    p.statusDeposit == "dipotong" ->
+        Tahap("Deposit dikembalikan sebagian", "Dipotong ${rupiah(p.potonganDeposit)} untuk kerusakan", true)
+    else -> Tahap("Deposit dikembalikan", if (p.tunai) "Langsung dari pemilik" else "Setelah barang dicek pemilik", false)
 }
 
 @Composable
@@ -147,7 +158,8 @@ private fun KartuSewaAktif(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(p.barang.nama, style = Teks.IsiTebal, color = TextPrimary)
                 Text("${tanggalLengkap(p.tanggalMulai)} – ${tanggalLengkap(p.tanggalSelesai)}", style = Teks.Keterangan, color = TextSecondary)
-                if (p.tunai) Lencana("Bayar tunai", Warning, WarningContainer)
+                if (p.status == "sengketa") Lencana("Diperiksa tim", Warning, WarningContainer)
+                else if (p.tunai) Lencana("Bayar tunai", Warning, WarningContainer)
                 else if (p.statusDana in setOf("ditahan", "diteruskan")) Lencana("Dana ditahan", OnPrimaryContainer, PrimaryContainer)
                 else Lencana("Transfer", OnPrimaryContainer, PrimaryContainer)
             }
@@ -173,7 +185,7 @@ private fun KartuSewaAktif(
                     Tombol("Bukti sedang diperiksa", onClick = {}, modifier = Modifier.weight(1f), aktif = false)
                 p.status == "diterima_pemilik" ->
                     Tombol("Konfirmasi diterima", onClick = { onKonfirmasi(p) }, modifier = Modifier.weight(1f))
-                p.status == "berjalan" ->
+                p.status in setOf("berjalan", "sengketa") ->
                     Tombol("Beri ulasan", onClick = { onUlas(p) }, modifier = Modifier.weight(1f), gaya = GayaTombol.Lembut)
                 else ->
                     Tombol("Menunggu pemilik", onClick = {}, modifier = Modifier.weight(1f), aktif = false)
@@ -245,6 +257,8 @@ private fun KartuRiwayat(p: Pesanan, onUlas: (Pesanan) -> Unit) {
             }
         }
         if (p.status == "selesai") {
+            val deposit = tahapDeposit(p)
+            if (p.deposit > 0) Text("${deposit.judul} · ${deposit.keterangan}", style = Teks.Keterangan, color = TextSecondary)
             Tombol("Beri ulasan", onClick = { onUlas(p) }, modifier = Modifier.fillMaxWidth(), gaya = GayaTombol.Lembut, tinggi = 44.dp)
         }
     }

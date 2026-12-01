@@ -33,13 +33,23 @@ data class Barang(
     @SerialName("foto") val pathFoto: List<String> = emptyList(),
     val hargaPerHari: Long,
     val deposit: Long,
-    val jarak: String = "",
     val kelengkapan: String = "",
+    /** "Baru", "Sangat baik", atau "Baik". */
+    val kondisi: String = "Baik",
+    /** Kecamatan pemilik. [lat]/[lon] adalah titik tengah kecamatan, bukan alamat pemilik. */
     val lokasi: String = "",
+    val lat: Double = 0.0,
+    val lon: Double = 0.0,
     val pemilik: Pengguna,
 ) {
     /** Foto utama, atau null kalau barang belum punya foto. */
     val foto: String? get() = urlFoto(pathFoto.firstOrNull())
+
+    /** Jarak dari [LokasiSaya] dalam km. Ikut berubah saat pengguna mengganti lokasi. */
+    val jarakKm: Double get() = LokasiSaya.jarakKe(lat, lon)
+
+    /** Misalnya "1,2 km". */
+    val jarak: String get() = teksJarak(jarakKm)
 }
 
 @Serializable
@@ -78,18 +88,23 @@ data class Pesanan(
     val biayaAntar: Long,
     val deposit: Long,
     val total: Long,
-    /** menunggu_pemilik, diterima_pemilik, ditolak_pemilik, berjalan, selesai, dibatalkan */
+    /** menunggu_pemilik, diterima_pemilik, ditolak_pemilik, berjalan, sengketa, selesai, dibatalkan */
     val status: String,
     /** belum, menunggu_cek, ditahan, diteruskan, tunai */
     val statusDana: String,
     val alasanBukti: String? = null,
+    /** ditahan, dikembalikan, dipotong */
+    val statusDeposit: String = "ditahan",
+    /** Usulan pemilik saat sengketa, atau potongan final setelah diputuskan tim Rentech. */
+    val potonganDeposit: Long = 0,
+    val laporanKerusakan: String? = null,
 ) {
     val tanggalMulai: LocalDate get() = LocalDate.parse(mulai)
     val tanggalSelesai: LocalDate get() = LocalDate.parse(selesai)
     val tunai: Boolean get() = metode == "tunai"
 
-    /** Masih berjalan dari sisi penyewa: belum ditolak, dibatalkan, atau selesai. */
-    val aktif: Boolean get() = status in setOf("menunggu_pemilik", "diterima_pemilik", "berjalan")
+    /** Masih berjalan: belum ditolak, dibatalkan, atau selesai. Sengketa masih menunggu keputusan tim. */
+    val aktif: Boolean get() = status in setOf("menunggu_pemilik", "diterima_pemilik", "berjalan", "sengketa")
 }
 
 @Serializable
@@ -106,12 +121,36 @@ data class Notifikasi(
     val dibuat: OffsetDateTime get() = OffsetDateTime.parse(waktu)
 }
 
-/** Satu pesan di chat atau Hubungi tim. keluar = dikirim oleh saya. */
+/** Satu pesan di chat atau Hubungi tim. keluar = dikirim oleh saya. [lat]/[lon] = lokasi yang dibagikan. */
 @Serializable
-data class Pesan(val teks: String, val waktu: String, val keluar: Boolean, val id: Int = 0)
+data class Pesan(
+    val teks: String,
+    val waktu: String,
+    val keluar: Boolean,
+    val id: Int = 0,
+    val lat: Double? = null,
+    val lon: Double? = null,
+)
 
 @Serializable
 data class Tiket(val id: Int, val topik: String, val status: String, val pesan: List<Pesan>)
+
+/** GET /pendapatan: pendapatan pemilik dan rinciannya per sewa. */
+@Serializable
+data class Pendapatan(val diterima: Long, val ditahan: Long, val bulanIni: Long, val rincian: List<BarisPendapatan>)
+
+/** [status]: "diterima" atau "ditahan". */
+@Serializable
+data class BarisPendapatan(
+    val pesananId: Int,
+    val barang: String,
+    val penyewa: String,
+    val mulai: String,
+    val selesai: String,
+    val jumlah: Long,
+    val status: String,
+    val keterangan: String,
+)
 
 /** 350000 → "Rp350.000". */
 fun rupiah(nilai: Long): String = "Rp" + String.format(Locale.US, "%,d", nilai).replace(',', '.')

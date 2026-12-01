@@ -9,10 +9,10 @@ val pratinjauPemilik = Pengguna(2, "Pemilik contoh", terverifikasi = true)
 val pratinjauPenyewa = Pengguna(3, "Penyewa contoh", terverifikasi = true)
 
 val pratinjauBarang = listOf(
-    Barang(1, "Kamera mirrorless full-frame", "Kamera", hargaPerHari = 350_000, deposit = 2_000_000, jarak = "1,2 km",
-        kelengkapan = "Lensa kit, baterai dua, kartu memori 64 GB", lokasi = "Jakarta Selatan", pemilik = pratinjauPemilik),
-    Barang(3, "Proyektor portabel", "Proyektor", hargaPerHari = 120_000, deposit = 1_000_000, jarak = "3,1 km",
-        kelengkapan = "Kabel HDMI, remote, dan tripod mini", lokasi = "Jakarta Selatan", pemilik = pratinjauPemilik),
+    Barang(1, "Kamera mirrorless full-frame", "Kamera", hargaPerHari = 350_000, deposit = 2_000_000, 
+        kelengkapan = "Lensa kit, baterai dua, kartu memori 64 GB", lokasi = "Medan Baru", lat = 3.5735, lon = 98.6563, pemilik = pratinjauPemilik),
+    Barang(3, "Proyektor portabel", "Proyektor", hargaPerHari = 120_000, deposit = 1_000_000, 
+        kelengkapan = "Kabel HDMI, remote, dan tripod mini", lokasi = "Medan Selayang", lat = 3.5541, lon = 98.6413, pemilik = pratinjauPemilik),
 )
 
 val pratinjauPesanan = Pesanan(

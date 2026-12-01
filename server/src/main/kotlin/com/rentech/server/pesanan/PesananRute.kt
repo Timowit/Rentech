@@ -2,10 +2,12 @@ package com.rentech.server.pesanan
 
 import com.rentech.server.Gagal
 import com.rentech.server.akun.penggunaId
+import com.rentech.server.foto.fotoBerurutan
 import com.rentech.server.foto.terimaMultipart
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.auth.authenticate
+import io.ktor.server.request.isMultipart
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
@@ -29,6 +31,24 @@ fun Route.rutPesanan(layanan: PesananLayanan) = authenticate("app") {
             val penyewa = call.penggunaId()
             call.respond(layanan.kirimBukti(id, penyewa, call.terimaMultipart().fileWajib("bukti")))
         }
-        post("/{id}/diterima") { call.respond(layanan.konfirmasiDiterima(call.idPesanan(), call.penggunaId())) }
+        post("/{id}/diterima") {
+            val id = call.idPesanan()
+            val penyewa = call.penggunaId()
+            // Foto kondisi saat diterima boleh dikirim (multipart foto0, foto1, …) atau dilewati (tanpa isi).
+            val foto = if (call.request.isMultipart()) call.terimaMultipart().fotoBerurutan() else emptyList()
+            call.respond(layanan.konfirmasiDiterima(id, penyewa, foto))
+        }
+        post("/{id}/kembali") {
+            val id = call.idPesanan()
+            val pemilik = call.penggunaId()
+            val m = call.terimaMultipart()
+            val baik = when (m.teksWajib("kondisi")) {
+                "baik" -> true
+                "rusak" -> false
+                else -> throw Gagal(HttpStatusCode.BadRequest, "Kondisi harus baik atau rusak")
+            }
+            val potongan = m.teks["potongan"]?.toLongOrNull() ?: 0
+            call.respond(layanan.terimaKembali(id, pemilik, Pengembalian(baik, m.teks["catatan"], potongan, m.fotoBerurutan())))
+        }
     }
 }

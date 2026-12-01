@@ -65,6 +65,25 @@ class SosialTest {
     }
 
     @Test
+    fun `lokasi serah terima dibagikan lewat chat`() = ujiAplikasi { klien ->
+        val (pemilik, penyewa, p) = klien.sewaBerjalan()
+        val barang = p.barang.id
+        val r = klien.postJson("/percakapan/$barang?dengan=${idPengguna("s@uji.test")}", pemilik, mapOf("teks" to "", "lat" to 3.5735, "lon" to 98.6563))
+        assertEquals(HttpStatusCode.Created, r.status)
+        val pesan = klien.get("/percakapan/$barang") { bearerAuth(penyewa) }.body<List<PesanDto>>().single()
+        assertEquals("Lokasi dibagikan", pesan.teks)
+        assertEquals(3.5735, pesan.lat)
+        assertEquals(98.6563, pesan.lon)
+    }
+
+    @Test
+    fun `lokasi tidak lengkap atau di luar bumi ditolak`() = ujiAplikasi { klien ->
+        val (_, penyewa, p) = klien.sewaBerjalan()
+        assertEquals(HttpStatusCode.BadRequest, klien.postJson("/percakapan/${p.barang.id}", penyewa, mapOf("teks" to "x", "lat" to 3.5)).status)
+        assertEquals(HttpStatusCode.BadRequest, klien.postJson("/percakapan/${p.barang.id}", penyewa, mapOf("teks" to "x", "lat" to 91.0, "lon" to 0.0)).status)
+    }
+
+    @Test
     fun `pesan kosong ditolak`() = ujiAplikasi { klien ->
         val (_, penyewa, p) = klien.sewaBerjalan()
         assertEquals(HttpStatusCode.BadRequest, klien.postJson("/percakapan/${p.barang.id}", penyewa, mapOf("teks" to "   ")).status)

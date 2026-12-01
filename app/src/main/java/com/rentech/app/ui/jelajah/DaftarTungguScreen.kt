@@ -1,5 +1,8 @@
 package com.rentech.app.ui.jelajah
 
+import com.rentech.app.data.RentechApi
+import com.rentech.app.ui.komponen.PesanGalat
+import com.rentech.app.ui.komponen.rememberAksi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -50,6 +53,7 @@ fun DaftarTungguScreen() {
     var kota by rememberSaveable { mutableStateOf("") }
     var kabari by rememberSaveable { mutableStateOf(true) }
     var terkirim by rememberSaveable { mutableStateOf(false) }
+    val aksi = rememberAksi()
     val lengkap = nama.isNotBlank() && email.contains('@') && kota.isNotBlank()
 
     Column(Modifier.fillMaxSize().background(Background).imePadding()) {
@@ -111,11 +115,20 @@ fun DaftarTungguScreen() {
             }
         }
         BilahAksi {
+            PesanGalat(aksi.galat)
             Tombol(
-                if (terkirim) "Kamu sudah terdaftar" else "Gabung daftar tunggu",
-                onClick = { terkirim = true },
+                when {
+                    terkirim -> "Kamu sudah terdaftar"
+                    aksi.sibuk -> "Mendaftarkan…"
+                    else -> "Gabung daftar tunggu"
+                },
+                onClick = {
+                    aksi.jalankan({ RentechApi.gabungDaftarTunggu(nama, email, kota, pemilik = peran == 1, kabari = kabari) }) {
+                        terkirim = true
+                    }
+                },
                 modifier = Modifier.fillMaxWidth(),
-                aktif = lengkap && !terkirim,
+                aktif = lengkap && !terkirim && !aksi.sibuk,
             )
             Text("Kami tidak membagikan emailmu ke pihak lain.", style = Teks.Keterangan, color = TextTertiary)
         }

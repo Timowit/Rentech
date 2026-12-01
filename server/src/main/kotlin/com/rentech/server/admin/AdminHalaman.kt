@@ -2,7 +2,9 @@ package com.rentech.server.admin
 
 import com.rentech.server.ZONA_WIB
 import com.rentech.server.bantuan.TiketRingkasDto
+import com.rentech.server.daftartunggu.PesertaDto
 import com.rentech.server.pesanan.BuktiAntreanDto
+import com.rentech.server.pesanan.KerusakanAntreanDto
 import com.rentech.server.rupiah
 import com.rentech.server.sosial.PesanDto
 import com.rentech.server.verifikasi.ALASAN_BAKU
@@ -22,7 +24,9 @@ import java.util.Locale
 enum class Menu(val judul: String, val alamat: String) {
     Verifikasi("Verifikasi identitas", "/admin/verifikasi"),
     Bukti("Bukti transfer", "/admin/bukti"),
+    Kerusakan("Laporan kerusakan", "/admin/kerusakan"),
     Bantuan("Hubungi tim", "/admin/bantuan"),
+    DaftarTunggu("Daftar tunggu", "/admin/daftar-tunggu"),
 }
 
 /** Pesan setelah aksi (pola Post/Redirect/Get). */
@@ -247,6 +251,89 @@ fun FlowContent.isiBukti(antrean: List<BuktiAntreanDto>) {
                         }
                         button(type = ButtonType.submit, classes = "tombol bahaya") { +"Minta kirim ulang" }
                     }
+                }
+            }
+        }
+    }
+}
+
+fun FlowContent.isiKerusakan(antrean: List<KerusakanAntreanDto>) {
+    judulHalaman(
+        "Laporan kerusakan",
+        "Bandingkan foto saat barang diterima penyewa dengan foto saat kembali, lalu putuskan potongan deposit.",
+    )
+    if (antrean.isEmpty()) {
+        kosong("Tidak ada laporan", "Laporan kerusakan dari pemilik akan muncul di sini.")
+        return
+    }
+    antrean.forEach { k ->
+        val p = k.pesanan
+        article("kartu") {
+            id = "kerusakan-${p.id}"
+            header("kartu-kepala") {
+                h2 { +p.barang.nama }
+                span("redup") { +"Pesanan #${p.id} · pemilik ${k.pemilik} · penyewa ${p.penyewa.nama}" }
+            }
+            div("rincian") {
+                data("Tanggal sewa", "${tanggal(p.mulai)} – ${tanggal(p.selesai)} (${p.hari} hari)")
+                data("Pembayaran", if (p.metode == "tunai") "Tunai, deposit dipegang pemilik" else "Transfer, deposit ditahan Rentech")
+                data("Deposit", rupiah(p.deposit))
+                data("Usulan potongan pemilik", rupiah(p.potonganDeposit))
+            }
+            p("laporan") { strong { +"Laporan pemilik: " }; +(p.laporanKerusakan ?: "-") }
+            div("berdampingan") {
+                div {
+                    h3 { +"Saat diterima penyewa" }
+                    if (k.fotoSerah.isEmpty()) p("redup") { +"Penyewa tidak mengirim foto saat menerima barang." }
+                    k.fotoSerah.forEachIndexed { i, f -> fotoPrivat(f, "Diterima penyewa ${i + 1} · pesanan #${p.id}") }
+                }
+                div {
+                    h3 { +"Saat kembali ke pemilik" }
+                    k.fotoKembali.forEachIndexed { i, f -> fotoPrivat(f, "Kembali ke pemilik ${i + 1} · pesanan #${p.id}") }
+                }
+            }
+            div("aksi") {
+                form(action = "/admin/kerusakan/${p.id}/putuskan", method = FormMethod.post) {
+                    input(type = InputType.hidden, name = "potongan") { value = "0" }
+                    button(type = ButtonType.submit, classes = "tombol tonal") { +"Tolak laporan, kembalikan deposit utuh" }
+                }
+                form(action = "/admin/kerusakan/${p.id}/putuskan", method = FormMethod.post, classes = "form-potong") {
+                    label {
+                        +"Potongan deposit (Rp)"
+                        input(type = InputType.number, name = "potongan") {
+                            required = true
+                            min = "1"; max = "${p.deposit}"
+                            value = "${p.potonganDeposit}"
+                        }
+                    }
+                    button(type = ButtonType.submit, classes = "tombol bahaya") { +"Potong deposit" }
+                }
+            }
+        }
+    }
+}
+
+fun FlowContent.isiDaftarTunggu(peserta: List<PesertaDto>) {
+    val pemilik = peserta.count { it.peran == "pemilik" }
+    judulHalaman(
+        "Daftar tunggu",
+        "${peserta.size} orang mendaftar: ${peserta.size - pemilik} ingin menyewa, $pemilik ingin menyewakan.",
+    )
+    if (peserta.isEmpty()) {
+        kosong("Belum ada pendaftar", "Pendaftar dari layar Rentech segera hadir akan muncul di sini.")
+        return
+    }
+    table("tabel") {
+        thead { tr { listOf("Nama", "Email", "Kota", "Ingin", "Dikabari", "Mendaftar").forEach { th { +it } } } }
+        tbody {
+            peserta.forEach { p ->
+                tr {
+                    td { +p.nama }
+                    td { +p.email }
+                    td { +p.kota }
+                    td { +(if (p.peran == "pemilik") "Menyewakan" else "Menyewa") }
+                    td { +(if (p.kabari) "Ya" else "Tidak") }
+                    td { +waktu(p.dibuat) }
                 }
             }
         }

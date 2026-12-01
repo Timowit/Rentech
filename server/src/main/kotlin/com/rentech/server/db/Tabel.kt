@@ -16,6 +16,18 @@ object Pengguna : IntIdTable("pengguna") {
     val peranAktif = text("peran_aktif").default("penyewa")
     val admin = bool("admin").default(false)
     val statusVerifikasi = text("status_verifikasi").default("belum")
+    val hpTerverifikasi = bool("hp_terverifikasi").default(true)
+    val sandiDiubah = timestampWithTimeZone("sandi_diubah").nullable()
+    val dibuat = timestampWithTimeZone("dibuat").databaseGenerated()
+}
+
+object KodeOtp : IntIdTable("kode_otp") {
+    val pengguna = reference("pengguna_id", Pengguna, onDelete = ReferenceOption.CASCADE)
+    val tujuan = text("tujuan")
+    val kodeHash = text("kode_hash")
+    val kedaluwarsa = timestampWithTimeZone("kedaluwarsa")
+    val percobaan = integer("percobaan").default(0)
+    val dipakai = bool("dipakai").default(false)
     val dibuat = timestampWithTimeZone("dibuat").databaseGenerated()
 }
 
@@ -43,8 +55,10 @@ object Barang : IntIdTable("barang") {
     val hargaPerHari = long("harga_per_hari")
     val deposit = long("deposit")
     val kelengkapan = text("kelengkapan").default("")
-    val lokasi = text("lokasi").default("Jakarta Selatan")
-    val jarakDemo = text("jarak_demo").default("")
+    val kondisi = text("kondisi").default("Baik")
+    val lokasi = text("lokasi").default("Medan Baru")
+    val lat = double("lat").default(3.5735)
+    val lon = double("lon").default(98.6563)
     val tersedia = bool("tersedia").default(true)
     val dibuat = timestampWithTimeZone("dibuat").databaseGenerated()
 }
@@ -74,6 +88,12 @@ object Pesanan : IntIdTable("pesanan") {
     val buktiTransfer = text("bukti_transfer").nullable()
     val alasanBukti = text("alasan_bukti").nullable()
     val diterimaPenyewaPada = timestampWithTimeZone("diterima_penyewa_pada").nullable()
+    val statusDeposit = text("status_deposit").default("ditahan")
+    val potonganDeposit = long("potongan_deposit").default(0)
+    val laporanKerusakan = text("laporan_kerusakan").nullable()
+    val fotoSerah = array<String>("foto_serah").default(emptyList())
+    val fotoKembali = array<String>("foto_kembali").default(emptyList())
+    val dikembalikanPada = timestampWithTimeZone("dikembalikan_pada").nullable()
     val dibuat = timestampWithTimeZone("dibuat").databaseGenerated()
 }
 
@@ -92,6 +112,8 @@ object Pesan : IntIdTable("pesan") {
     val pengirim = reference("pengirim_id", Pengguna)
     val penerima = reference("penerima_id", Pengguna)
     val teks = text("teks")
+    val lat = double("lat").nullable()
+    val lon = double("lon").nullable()
     val dibaca = bool("dibaca").default(false)
     val dibuat = timestampWithTimeZone("dibuat").databaseGenerated()
 }
@@ -117,5 +139,14 @@ object Notifikasi : IntIdTable("notifikasi") {
     val isi = text("isi")
     val tujuan = text("tujuan").default("tidak")
     val dibaca = bool("dibaca").default(false)
+    val dibuat = timestampWithTimeZone("dibuat").databaseGenerated()
+}
+
+object DaftarTunggu : IntIdTable("daftar_tunggu") {
+    val nama = text("nama")
+    val email = text("email")
+    val kota = text("kota")
+    val peran = text("peran")
+    val kabari = bool("kabari").default(true)
     val dibuat = timestampWithTimeZone("dibuat").databaseGenerated()
 }

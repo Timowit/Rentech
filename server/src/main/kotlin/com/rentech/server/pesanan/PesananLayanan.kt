@@ -71,10 +71,21 @@ data class PesananDto(
     val status: String,
     val statusDana: String,
     val alasanBukti: String?,
+    /** ditahan, dikembalikan, dipotong */
+    val statusDeposit: String,
+    /** Usulan pemilik saat sengketa, atau potongan final setelah diputuskan tim Rentech. */
+    val potonganDeposit: Long,
+    val laporanKerusakan: String?,
 )
 
 /** Pesanan beserta path privat foto bukti transfernya, khusus dasbor admin. */
 data class BuktiAntreanDto(val pesanan: PesananDto, val fotoBukti: String)
+
+/** Laporan kerusakan untuk dasbor admin: foto saat diterima penyewa dan saat kembali ke pemilik. */
+data class KerusakanAntreanDto(val pesanan: PesananDto, val pemilik: String, val fotoSerah: List<String>, val fotoKembali: List<String>)
+
+/** Isian pemilik saat barang kembali. */
+data class Pengembalian(val baik: Boolean, val catatan: String?, val potongan: Long, val foto: List<ByteArray>)
 
 class PesananLayanan(private val penyimpanan: Penyimpanan, private val notifikasi: NotifikasiLayanan) {
 
@@ -177,8 +188,14 @@ class PesananLayanan(private val penyimpanan: Penyimpanan, private val notifikas
         }
     }
 
-    /** Penyewa mengonfirmasi barang sudah diterima: sewa berjalan, dana yang ditahan diteruskan ke pemilik. */
-    fun konfirmasiDiterima(pesananId: Int, penyewaId: Int): PesananDto {
+    /**
+     * Penyewa mengonfirmasi barang sudah diterima: sewa berjalan, biaya sewa yang ditahan diteruskan ke pemilik.
+     * Deposit tetap ditahan sampai barang kembali. [foto] = foto kondisi saat diterima (boleh kosong).
+     */
+    fun konfirmasiDiterima(pesananId: Int, penyewaId: Int, foto: List<ByteArray> = emptyList()): PesananDto {
+        // Cek pesanan sebelum menyimpan foto, supaya permintaan yang pasti ditolak tidak meninggalkan file.
+        baris(pesananId).let { if (it[Pesanan.penyewa].value != penyewaId) throw Gagal(HttpStatusCode.NotFound, "Pesanan tidak ditemukan") }
+        val path = foto.map { penyimpanan.simpan(it, privat = true) }
         transaction {
             val p = baris(pesananId)
             if (p[Pesanan.penyewa].value != penyewaId) throw Gagal(HttpStatusCode.NotFound, "Pesanan tidak ditemukan")
@@ -190,10 +207,112 @@ class PesananLayanan(private val penyimpanan: Penyimpanan, private val notifikas
             Pesanan.update({ Pesanan.id eq pesananId }) {
                 it[status] = "berjalan"
                 it[diterimaPenyewaPada] = OffsetDateTime.now()
+                it[fotoSerah] = path
                 if (p[Pesanan.statusDana] == "ditahan") it[statusDana] = "diteruskan"
             }
         }
         return satu(pesananId)
+    }
+
+    /**
+     * Pemilik menerima barang kembali.
+     * Baik: sewa selesai dan deposit dikembalikan.
+     * Rusak: sewa jadi sengketa dengan laporan, foto, dan usulan potongan; tim Rentech yang memutuskan.
+     */
+    fun terimaKembali(pesananId: Int, pemilikId: Int, k: Pengembalian): PesananDto {
+        val awal = baris(pesananId)
+        if (pemilikBarang(awal) != pemilikId) throw Gagal(HttpStatusCode.Forbidden, "Hanya pemilik barang yang bisa mengonfirmasi pengembalian")
+        if (awal[Pesanan.status] != "berjalan") throw Gagal(HttpStatusCode.Conflict, "Barang belum diterima penyewa atau sewa sudah selesai")
+        val catatan = k.catatan?.trim().orEmpty()
+        if (!k.baik) {
+            if (catatan.isEmpty()) throw Gagal(HttpStatusCode.BadRequest, "Jelaskan kerusakan yang ditemukan")
+            if (k.foto.isEmpty()) throw Gagal(HttpStatusCode.BadRequest, "Tambahkan foto kerusakan")
+            if (k.potongan <= 0 || k.potongan > awal[Pesanan.deposit]) {
+                throw Gagal(HttpStatusCode.BadRequest, "Potongan deposit harus antara Rp1 dan ${rupiah(awal[Pesanan.deposit])}")
+            }
+        }
+        val path = k.foto.map { penyimpanan.simpan(it, privat = true) }
+        transaction {
+            val p = baris(pesananId)
+            if (p[Pesanan.status] != "berjalan") throw Gagal(HttpStatusCode.Conflict, "Barang belum diterima penyewa atau sewa sudah selesai")
+            val namaBarang = namaBarang(p)
+            Pesanan.update({ Pesanan.id eq pesananId }) {
+                it[fotoKembali] = path
+                it[dikembalikanPada] = OffsetDateTime.now()
+                if (k.baik) {
+                    it[status] = "selesai"
+                    it[statusDeposit] = "dikembalikan"
+                } else {
+                    it[status] = "sengketa"
+                    it[laporanKerusakan] = catatan
+                    it[potonganDeposit] = k.potongan
+                }
+            }
+            val penyewa = p[Pesanan.penyewa].value
+            if (k.baik) {
+                notifikasi.kirim(penyewa, "dana", "Sewa selesai, deposit dikembalikan", teksDepositKembali(p, p[Pesanan.deposit]), "sewa_saya")
+            } else {
+                notifikasi.kirim(
+                    penyewa, "pesan", "Pemilik melaporkan kerusakan",
+                    "$namaBarang: $catatan. Tim Rentech memeriksa laporan ini sebelum deposit diputuskan.", "sewa_saya",
+                )
+            }
+        }
+        return satu(pesananId)
+    }
+
+    /** Dipakai dasbor admin: laporan kerusakan yang belum diputuskan, yang paling lama dulu. */
+    fun antreanKerusakan(): List<KerusakanAntreanDto> {
+        val foto = transaction {
+            Pesanan.join(Barang, JoinType.INNER, Pesanan.barang, Barang.id)
+                .join(Pengguna, JoinType.INNER, Barang.pemilik, Pengguna.id)
+                .select(Pesanan.id, Pesanan.fotoSerah, Pesanan.fotoKembali, Pengguna.nama)
+                .where { Pesanan.status eq "sengketa" }
+                .associate { it[Pesanan.id].value to Triple(it[Pengguna.nama], it[Pesanan.fotoSerah], it[Pesanan.fotoKembali]) }
+        }
+        return daftar(Pesanan.status eq "sengketa").reversed()
+            .mapNotNull { p -> foto[p.id]?.let { (pemilik, serah, kembali) -> KerusakanAntreanDto(p, pemilik, serah, kembali) } }
+    }
+
+    /** Dipakai dasbor admin: potongan deposit final (0 = deposit kembali utuh). Sewa jadi selesai. */
+    fun putuskanKerusakan(pesananId: Int, adminId: Int, potongan: Long) {
+        pastikanAdmin(adminId)
+        transaction {
+            val p = baris(pesananId)
+            if (p[Pesanan.status] != "sengketa") throw Gagal(HttpStatusCode.Conflict, "Pesanan ini tidak sedang menunggu keputusan kerusakan")
+            val deposit = p[Pesanan.deposit]
+            if (potongan < 0 || potongan > deposit) throw Gagal(HttpStatusCode.BadRequest, "Potongan harus antara Rp0 dan ${rupiah(deposit)}")
+            Pesanan.update({ Pesanan.id eq pesananId }) {
+                it[status] = "selesai"
+                it[potonganDeposit] = potongan
+                it[statusDeposit] = if (potongan == 0L) "dikembalikan" else "dipotong"
+            }
+            val namaBarang = namaBarang(p)
+            val kembali = deposit - potongan
+            val teksPenyewa = if (potongan == 0L) teksDepositKembali(p, deposit)
+                else "Deposit dipotong ${rupiah(potongan)} untuk kerusakan $namaBarang. ${teksDepositKembali(p, kembali)}"
+            notifikasi.kirim(p[Pesanan.penyewa].value, "dana", "Laporan kerusakan sudah diputuskan", teksPenyewa, "sewa_saya")
+            notifikasi.kirim(
+                pemilikBarang(p), "dana", "Laporan kerusakan sudah diputuskan",
+                if (potongan == 0L) "Tim Rentech tidak memotong deposit untuk $namaBarang."
+                else "Kamu menerima ${rupiah(potongan)} dari deposit penyewa untuk kerusakan $namaBarang.",
+                "tidak",
+            )
+        }
+    }
+
+    private fun teksDepositKembali(p: ResultRow, jumlah: Long): String = when {
+        jumlah == 0L -> "Tidak ada deposit yang perlu dikembalikan."
+        p[Pesanan.metode] == "tunai" -> "Pemilik mengembalikan deposit ${rupiah(jumlah)} secara tunai."
+        else -> "Rentech mengembalikan deposit ${rupiah(jumlah)} ke rekeningmu dalam 1×24 jam kerja."
+    }
+
+    private fun pemilikBarang(p: ResultRow): Int = transaction {
+        Barang.select(Barang.pemilik).where { Barang.id eq p[Pesanan.barang] }.single()[Barang.pemilik].value
+    }
+
+    private fun namaBarang(p: ResultRow): String = transaction {
+        Barang.select(Barang.nama).where { Barang.id eq p[Pesanan.barang] }.single()[Barang.nama]
     }
 
     fun satu(id: Int): PesananDto = daftar(Pesanan.id eq id).firstOrNull() ?: throw Gagal(HttpStatusCode.NotFound, "Pesanan tidak ditemukan")
@@ -245,6 +364,9 @@ class PesananLayanan(private val penyimpanan: Penyimpanan, private val notifikas
                     status = r[Pesanan.status],
                     statusDana = r[Pesanan.statusDana],
                     alasanBukti = r[Pesanan.alasanBukti],
+                    statusDeposit = r[Pesanan.statusDeposit],
+                    potonganDeposit = r[Pesanan.potonganDeposit],
+                    laporanKerusakan = r[Pesanan.laporanKerusakan],
                 )
             }
     }

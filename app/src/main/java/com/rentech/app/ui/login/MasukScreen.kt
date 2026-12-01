@@ -1,5 +1,7 @@
 package com.rentech.app.ui.login
 
+import com.rentech.app.data.GagalApi
+import com.rentech.app.data.STATUS_PERLU_OTP
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -42,6 +44,8 @@ import com.rentech.app.ui.theme.TextTertiary
 @Composable
 fun MasukScreen(
     onMasuk: (Akun) -> Unit,
+    /** Nomor HP akun belum diverifikasi: buka layar OTP. [catatan] pesan dari server. */
+    onPerluOtp: (email: String, catatan: String) -> Unit,
     onLupaSandi: () -> Unit,
     onDaftar: () -> Unit,
 ) {
@@ -80,7 +84,17 @@ fun MasukScreen(
             PesanGalat(aksi.galat)
             Tombol(
                 if (aksi.sibuk) "Memeriksa…" else "Masuk",
-                onClick = { aksi.jalankan({ RentechApi.masuk(email, sandi) }, onMasuk) },
+                onClick = {
+                    aksi.jalankan({
+                        try {
+                            RentechApi.masuk(email, sandi)
+                        } catch (e: GagalApi) {
+                            if (e.status != STATUS_PERLU_OTP) throw e
+                            onPerluOtp(email.trim(), e.message.orEmpty())
+                            null
+                        }
+                    }) { akun -> akun?.let(onMasuk) }
+                },
                 aktif = email.isNotBlank() && sandi.isNotEmpty() && !aksi.sibuk,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -91,5 +105,5 @@ fun MasukScreen(
 @Preview(heightDp = 917, widthDp = 412)
 @Composable
 private fun MasukPreview() {
-    RentechTheme { MasukScreen({}, {}, {}) }
+    RentechTheme { MasukScreen({}, { _, _ -> }, {}, {}) }
 }

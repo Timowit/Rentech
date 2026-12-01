@@ -35,7 +35,21 @@ private const val PESAN_JARINGAN = "Tidak bisa terhubung ke server. Periksa inte
 
 @Serializable private data class PesanGagal(val pesan: String)
 @Serializable private data class Token(val token: String)
-@Serializable private data class Id(val id: Int)
+
+/** Status HTTP dari server saat nomor HP akun belum diverifikasi: aplikasi membuka layar OTP. */
+const val STATUS_PERLU_OTP = 428
+
+/** Hasil meminta kode verifikasi. [tujuan] nomor HP yang disamarkan; [dev] = kode uji coba 123456, tidak dikirim. */
+@Serializable
+data class KirimKode(val tujuan: String = "", val dev: Boolean = false, val terkirim: Boolean = true) {
+    /** Catatan di bawah judul layar kode. */
+    val catatan: String
+        get() = when {
+            dev -> "Selama uji coba, WhatsApp belum dikirim. Pakai kode 123456."
+            !terkirim -> "Kode belum terkirim. Ketuk Kirim ulang kode sebentar lagi."
+            else -> "Kode dikirim lewat WhatsApp ke $tujuan."
+        }
+}
 
 /**
  * Satu-satunya pintu ke server Rentech. Layar tidak membuat permintaan HTTP sendiri.
@@ -100,6 +114,8 @@ object RentechApi {
     @Serializable private data class MasukMasuk(val email: String, val sandi: String)
     @Serializable private data class DaftarMasuk(val nama: String, val email: String, val noHp: String, val sandi: String)
     @Serializable private data class OtpMasuk(val email: String, val kode: String)
+    @Serializable private data class EmailMasuk(val email: String)
+    @Serializable private data class AturSandiMasuk(val email: String, val kode: String, val sandi: String)
     @Serializable private data class UbahSaya(val peranAktif: String)
 
     suspend fun masuk(email: String, sandi: String): Akun {
@@ -108,11 +124,23 @@ object RentechApi {
         return saya()
     }
 
-    suspend fun daftar(nama: String, email: String, noHp: String, sandi: String) {
-        minta<Id>(HttpMethod.Post, "akun/daftar") { jsonBody(DaftarMasuk(nama.trim(), email.trim(), noHp.trim(), sandi)) }
+    /** Daftar akun baru. Server langsung mengirim kode verifikasi lewat WhatsApp. */
+    suspend fun daftar(nama: String, email: String, noHp: String, sandi: String): KirimKode =
+        minta(HttpMethod.Post, "akun/daftar") { jsonBody(DaftarMasuk(nama.trim(), email.trim(), noHp.trim(), sandi)) }
+
+    suspend fun kirimUlangOtp(email: String): KirimKode =
+        minta(HttpMethod.Post, "akun/otp/kirim") { jsonBody(EmailMasuk(email.trim())) }
+
+    /** Kirim kode untuk membuat kata sandi baru ke WhatsApp nomor HP akun. */
+    suspend fun lupaSandi(email: String): KirimKode =
+        minta(HttpMethod.Post, "akun/lupa-sandi") { jsonBody(EmailMasuk(email.trim())) }
+
+    /** Kata sandi baru dengan kode dari WhatsApp. Token di perangkat lain berhenti berlaku. */
+    suspend fun aturSandi(email: String, kode: String, sandi: String) {
+        minta<Unit>(HttpMethod.Post, "akun/atur-sandi") { jsonBody(AturSandiMasuk(email.trim(), kode, sandi)) }
     }
 
-    /** Selama pengembangan, kode OTP dari server selalu 123456. */
+    /** Selama uji coba (OTP_DEV di server), kode OTP selalu 123456. */
     suspend fun verifikasiOtp(email: String, kode: String): Akun {
         val t: Token = minta(HttpMethod.Post, "akun/otp") { jsonBody(OtpMasuk(email.trim(), kode)) }
         Sesi.simpan(t.token)
@@ -142,6 +170,11 @@ object RentechApi {
 
     suspend fun barang(id: Int): Barang = minta(HttpMethod.Get, "barang/$id")
 
+    /** Kecamatan Medan beserta titik tengahnya. Dimuat sekali lalu disimpan. */
+    suspend fun lokasi(): List<Kecamatan> = daftarKecamatan ?: minta<List<Kecamatan>>(HttpMethod.Get, "lokasi").also { daftarKecamatan = it }
+
+    @Volatile private var daftarKecamatan: List<Kecamatan>? = null
+
     /** Tanggal yang sudah dipesan orang lain, untuk kalender sewa. */
     suspend fun tanggalTerpakai(barangId: Int): Set<LocalDate> =
         minta<List<String>>(HttpMethod.Get, "barang/$barangId/tanggal-terpakai").map(LocalDate::parse).toSet()
@@ -154,12 +187,14 @@ object RentechApi {
         hargaPerHari: Long,
         deposit: Long,
         kelengkapan: String,
+        kondisi: String,
+        lokasi: String,
         foto: List<ByteArray>,
     ): Barang = minta(HttpMethod.Post, "barang") {
         formulir(
             mapOf(
                 "nama" to nama, "kategori" to kategori, "hargaPerHari" to hargaPerHari.toString(),
-                "deposit" to deposit.toString(), "kelengkapan" to kelengkapan,
+                "deposit" to deposit.toString(), "kelengkapan" to kelengkapan, "kondisi" to kondisi, "lokasi" to lokasi,
             ),
             // foto0, foto1, … supaya urutannya terjaga di server.
             foto.mapIndexed { i, f -> "foto$i" to f }.toMap(),
@@ -191,7 +226,26 @@ object RentechApi {
     suspend fun kirimBukti(pesananId: Int, foto: ByteArray): Pesanan =
         minta(HttpMethod.Post, "pesanan/$pesananId/bukti") { formulir(emptyMap(), mapOf("bukti" to foto)) }
 
-    suspend fun konfirmasiDiterima(pesananId: Int): Pesanan = minta(HttpMethod.Post, "pesanan/$pesananId/diterima")
+    /** [foto] = foto kondisi saat barang diterima (boleh kosong), disimpan privat sebagai bukti kalau ada sengketa. */
+    suspend fun konfirmasiDiterima(pesananId: Int, foto: List<ByteArray> = emptyList()): Pesanan =
+        minta(HttpMethod.Post, "pesanan/$pesananId/diterima") {
+            if (foto.isNotEmpty()) formulir(emptyMap(), foto.mapIndexed { i, f -> "foto$i" to f }.toMap())
+        }
+
+    /**
+     * Pemilik menerima barang kembali. [baik] = true: sewa selesai, deposit dikembalikan.
+     * false: laporan kerusakan dengan [catatan], [potongan] usulan, dan [foto]; tim Rentech yang memutuskan.
+     */
+    suspend fun terimaKembali(pesananId: Int, baik: Boolean, catatan: String = "", potongan: Long = 0, foto: List<ByteArray> = emptyList()): Pesanan =
+        minta(HttpMethod.Post, "pesanan/$pesananId/kembali") {
+            formulir(
+                mapOf("kondisi" to if (baik) "baik" else "rusak", "catatan" to catatan, "potongan" to potongan.toString()),
+                foto.mapIndexed { i, f -> "foto$i" to f }.toMap(),
+            )
+        }
+
+    /** Pendapatan saya sebagai pemilik. */
+    suspend fun pendapatan(): Pendapatan = minta(HttpMethod.Get, "pendapatan")
 
     @Serializable private data class UlasanMasuk(val bintang: Int, val isi: String)
 
@@ -201,7 +255,7 @@ object RentechApi {
 
     // ---------- Chat dengan pemilik ----------
 
-    @Serializable private data class TeksMasuk(val teks: String)
+    @Serializable private data class TeksMasuk(val teks: String, val lat: Double? = null, val lon: Double? = null)
 
     /** Pesan setelah id [setelah]. Pemilik wajib mengisi [dengan] (id penyewa); penyewa tidak perlu. */
     suspend fun percakapan(barangId: Int, dengan: Int? = null, setelah: Int = 0): List<Pesan> =
@@ -217,6 +271,14 @@ object RentechApi {
         }
     }
 
+    /** Bagikan titik lokasi (misalnya tempat serah terima) di chat barang. */
+    suspend fun bagikanLokasi(barangId: Int, lat: Double, lon: Double, dengan: Int? = null) {
+        minta<Unit>(HttpMethod.Post, "percakapan/$barangId") {
+            dengan?.let { parameter("dengan", it) }
+            jsonBody(TeksMasuk("Lokasi serah terima", lat, lon))
+        }
+    }
+
     // ---------- Notifikasi ----------
 
     suspend fun notifikasi(): List<Notifikasi> = minta(HttpMethod.Get, "notifikasi")
@@ -224,6 +286,17 @@ object RentechApi {
     suspend fun tandaiSemuaDibaca() = minta<Unit>(HttpMethod.Post, "notifikasi/dibaca-semua")
 
     suspend fun tandaiDibaca(id: Int) = minta<Unit>(HttpMethod.Post, "notifikasi/$id/dibaca")
+
+    // ---------- Daftar tunggu ----------
+
+    @Serializable private data class DaftarTungguMasuk(val nama: String, val email: String, val kota: String, val peran: String, val kabari: Boolean)
+
+    /** Tanpa masuk. Mendaftar lagi dengan email yang sama memperbarui isian. */
+    suspend fun gabungDaftarTunggu(nama: String, email: String, kota: String, pemilik: Boolean, kabari: Boolean) {
+        minta<Unit>(HttpMethod.Post, "daftar-tunggu") {
+            jsonBody(DaftarTungguMasuk(nama.trim(), email.trim(), kota.trim(), if (pemilik) "pemilik" else "penyewa", kabari))
+        }
+    }
 
     // ---------- Hubungi tim ----------
 

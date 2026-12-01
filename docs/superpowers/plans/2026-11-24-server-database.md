@@ -61,17 +61,17 @@ Masing-masing akan punya rencana sendiri setelah bagian ini selesai.
   - `fun Application.modul(k: Konfigurasi, db: javax.sql.DataSource)`, yang menjadi titik pasang semua rute di task berikutnya
   - `fun main()`, yang membaca `PORT` (default 8080)
 
-- [ ] **Step 1: Tulis tes yang gagal**
+- [x] **Step 1: Tulis tes yang gagal**
   - `ubahDatabaseUrl("postgresql://u:p@h:5432/railway")` harus bernilai `Triple("jdbc:postgresql://h:5432/railway", "u", "p")`. Format `postgres://` juga harus diterima.
   - `dariEnv(mapOf(... "OTP_DEV" to "true"))` menghasilkan `otpDev == true`. Kalau `JWT_SECRET` tidak ada, hasilnya `IllegalStateException` dengan pesan yang menyebut `JWT_SECRET`.
   - Dengan `testApplication`, `GET /sehat` harus mengembalikan 200 dan body `{"status":"ok"}`.
-- [ ] **Step 2:** `cd server && JAVA_HOME=/opt/android-studio/jbr ./gradlew test` harus **FAIL** (simbol belum ada).
-- [ ] **Step 3:** Implementasikan.
+- [x] **Step 2:** `cd server && JAVA_HOME=/opt/android-studio/jbr ./gradlew test` harus **FAIL** (simbol belum ada).
+- [x] **Step 3:** Implementasikan.
   - Pasang `ContentNegotiation(json)` dan `StatusPages` di `modul`.
   - StatusPages memetakan `Gagal(status, pesan)` ke JSON `{"pesan": "..."}`. `class Gagal(val status: HttpStatusCode, pesan: String) : RuntimeException(pesan)` ditaruh di `Aplikasi.kt`, dan task lain memakainya.
   - Tambahkan plugin Ktor `io.ktor.plugin` supaya ada `buildFatJar`.
-- [ ] **Step 4:** Jalankan `./gradlew test`, hasilnya harus **PASS**.
-- [ ] **Step 5:** Commit dengan pesan `feat(server): kerangka server ktor dan konfigurasi`.
+- [x] **Step 4:** Jalankan `./gradlew test`, hasilnya harus **PASS**.
+- [x] **Step 5:** Commit dengan pesan `feat(server): kerangka server ktor dan konfigurasi`.
 
 ### Task 2: Skema database dan harness tes
 
@@ -87,14 +87,14 @@ Masing-masing akan punya rencana sendiri setelah bagian ini selesai.
   - Objek Exposed: `Pengguna`, `Verifikasi`, `Kategori`, `Barang`, `FotoBarang`, `Pesanan`, `Ulasan`, `Pesan`, `TiketBantuan`, `PesanBantuan`, `Notifikasi`. Kolom dan enum-nya persis sama dengan tabel skema di spec (nama snake_case, enum disimpan sebagai `text` dengan `CHECK`).
   - Helper tes `object UjiDb { val ds: DataSource; fun bersihkan() }`. Helper ini menyalakan satu embedded Postgres per JVM, menjalankan `migrasi`, lalu `bersihkan()` men-TRUNCATE semua tabel. Ada juga `fun ujiAplikasi(blok: suspend ApplicationTestBuilder.() -> Unit)`, yang memasang `modul` dengan `Konfigurasi` tes (`otpDev=true`, `fotoDir` = folder sementara).
 
-- [ ] **Step 1:** Tulis tes yang gagal. `MigrasiTest`: setelah `migrasi(UjiDb.ds)`, query `information_schema.tables` memuat ke-11 tabel. Menyisipkan `pengguna` dengan `status_verifikasi='asal'` harus melempar `SQLException` karena CHECK.
-- [ ] **Step 2:** Jalankan `./gradlew test --tests '*MigrasiTest*'`, hasilnya harus **FAIL**.
-- [ ] **Step 3:** Tulis `V1__skema_awal.sql` dan `Tabel.kt`.
+- [x] **Step 1:** Tulis tes yang gagal. `MigrasiTest`: setelah `migrasi(UjiDb.ds)`, query `information_schema.tables` memuat ke-11 tabel. Menyisipkan `pengguna` dengan `status_verifikasi='asal'` harus melempar `SQLException` karena CHECK.
+- [x] **Step 2:** Jalankan `./gradlew test --tests '*MigrasiTest*'`, hasilnya harus **FAIL**.
+- [x] **Step 3:** Tulis `V1__skema_awal.sql` dan `Tabel.kt`.
   - `pesanan.kode_unik` memakai `smallint` dengan nilai 100–999.
   - `verifikasi.alasan` memakai `text[]`.
   - Semua `dibuat` memakai `timestamptz default now()`.
-- [ ] **Step 4:** Tes harus **PASS**.
-- [ ] **Step 5:** Commit dengan pesan `feat(server): skema database dan migrasi`.
+- [x] **Step 4:** Tes harus **PASS**.
+- [x] **Step 5:** Commit dengan pesan `feat(server): skema database dan migrasi`.
 
 ### Task 3: Akun, OTP pengembangan, dan JWT
 
@@ -114,18 +114,18 @@ Masing-masing akan punya rencana sendiri setelah bagian ini selesai.
   - `fun ApplicationCall.penggunaId(): Int`, yang membaca id dari JWT (`authenticate("app")`)
   - `fun buatToken(k: Konfigurasi, penggunaId: Int): String`, dengan masa berlaku 30 hari
 
-- [ ] **Step 1:** Tulis tes yang gagal.
+- [x] **Step 1:** Tulis tes yang gagal.
   - Alur daftar → otp `123456` → `/akun/saya` mengembalikan `statusVerifikasi == "belum"`.
   - OTP `000000` menghasilkan 401.
   - `/akun/saya` tanpa token menghasilkan 401.
   - Daftar dengan email yang sama dua kali menghasilkan 409.
   - `PATCH /akun/saya` dengan body `{"admin":true}` tidak mengubah kolom `admin`, dan nilainya tetap `false` di DB.
-- [ ] **Step 2:** Tes harus **FAIL**.
-- [ ] **Step 3:** Implementasikan.
+- [x] **Step 2:** Tes harus **FAIL**.
+- [x] **Step 3:** Implementasikan.
   - Sandi di-hash dengan bcrypt cost 12.
   - `PATCH` hanya membaca `peranAktif` (nilai `penyewa` atau `pemilik`). Nilai lain menghasilkan 400.
-- [ ] **Step 4:** Tes harus **PASS**.
-- [ ] **Step 5:** Commit dengan pesan `feat(server): daftar, masuk, otp pengembangan, dan jwt`.
+- [x] **Step 4:** Tes harus **PASS**.
+- [x] **Step 5:** Commit dengan pesan `feat(server): daftar, masuk, otp pengembangan, dan jwt`.
 
 ### Task 4: Penyimpanan foto
 
@@ -141,15 +141,15 @@ Masing-masing akan punya rencana sendiri setelah bagian ini selesai.
   - `suspend fun ApplicationCall.terimaFoto(namaField: String): ByteArray`, yang membaca multipart dan berhenti membaca setelah 5 MB + 1 byte
   - Rute `GET /foto/{path...}` hanya melayani awalan `publik/`. `privat/` atau `..` menghasilkan 404.
 
-- [ ] **Step 1:** Tulis tes yang gagal.
+- [x] **Step 1:** Tulis tes yang gagal.
   - JPEG kecil tersimpan di `publik/`, lalu bisa diambil lewat `GET /foto/...` dengan status 200.
   - Byte PDF (`%PDF`) menghasilkan 415, dan folder tetap kosong.
   - Data 5 MB + 1 byte menghasilkan 413.
   - `GET /foto/privat/x.jpg` dan `GET /foto/publik/../privat/x.jpg` menghasilkan 404.
-- [ ] **Step 2:** Tes harus **FAIL**.
-- [ ] **Step 3:** Implementasikan. File baru ditulis dulu ke file sementara, lalu dipindah dengan `Files.move` atomik.
-- [ ] **Step 4:** Tes harus **PASS**.
-- [ ] **Step 5:** Commit dengan pesan `feat(server): penyimpanan foto publik dan privat`.
+- [x] **Step 2:** Tes harus **FAIL**.
+- [x] **Step 3:** Implementasikan. File baru ditulis dulu ke file sementara, lalu dipindah dengan `Files.move` atomik.
+- [x] **Step 4:** Tes harus **PASS**.
+- [x] **Step 5:** Commit dengan pesan `feat(server): penyimpanan foto publik dan privat`.
 
 ### Task 5: Verifikasi identitas dan layanan admin verifikasi
 
@@ -170,7 +170,7 @@ Masing-masing akan punya rencana sendiri setelah bagian ini selesai.
   - `class NotifikasiLayanan { fun kirim(penggunaId: Int, jenis: String, judul: String, isi: String, tujuan: String) }`. Nilai `jenis` sama dengan nama enum `Jenis` di `NotifikasiScreen.kt` (`diterima`, `dana`, `pesan`, `pengingat`, `ulasan`, `terverifikasi`), ditambah `ditolak`.
   - `val ALASAN_BAKU = listOf("Foto KTP buram, nomor NIK tidak terbaca", "Wajah pada swafoto tertutup bayangan", "Wajah pada swafoto tidak sama dengan foto KTP", "Data diri tidak sesuai dengan KTP")`
 
-- [ ] **Step 1:** Tulis tes yang gagal.
+- [x] **Step 1:** Tulis tes yang gagal.
   - Unggah verifikasi → `antrean()` berisi 1 entri.
   - `terima` → status `terverifikasi`, dan ada notifikasi dengan judul `"Identitas kamu terverifikasi"`.
   - `tolak` dengan 2 alasan → `/akun/saya` mengembalikan `alasanDitolak` yang sama.
@@ -178,10 +178,10 @@ Masing-masing akan punya rencana sendiri setelah bagian ini selesai.
   - `pastikanAdmin(idPenggunaBiasa)` menghasilkan 403.
   - Unggah tanpa token menghasilkan 401.
   - Path file KTP berawalan `privat/`.
-- [ ] **Step 2:** Tes harus **FAIL**.
-- [ ] **Step 3:** Implementasikan. Setiap `terima` dan `tolak` berjalan dalam satu transaksi: update verifikasi, update pengguna, lalu sisipkan notifikasi.
-- [ ] **Step 4:** Tes harus **PASS**.
-- [ ] **Step 5:** Commit dengan pesan `feat(server): verifikasi identitas dan layanan admin`.
+- [x] **Step 2:** Tes harus **FAIL**.
+- [x] **Step 3:** Implementasikan. Setiap `terima` dan `tolak` berjalan dalam satu transaksi: update verifikasi, update pengguna, lalu sisipkan notifikasi.
+- [x] **Step 4:** Tes harus **PASS**.
+- [x] **Step 5:** Commit dengan pesan `feat(server): verifikasi identitas dan layanan admin`.
 
 ### Task 6: Barang, kategori, dan pesanan
 
@@ -210,7 +210,7 @@ Masing-masing akan punya rencana sendiri setelah bagian ini selesai.
   - `PesananLayanan.periksaBukti(pesananId: Int, adminId: Int, sesuai: Boolean, alasan: String?)`, dipakai di Bagian 2.
   - Biaya dihitung di server, nilainya sama dengan `DraftSewa.kt`: `BIAYA_LAYANAN = 25_000`, `BIAYA_ANTAR = 25_000`, `total = hari*harga + layanan + antar + deposit`. Untuk metode `transfer`, total ditambah `kode_unik` (100–999).
 
-- [ ] **Step 1:** Tulis tes yang gagal.
+- [x] **Step 1:** Tulis tes yang gagal.
   - Pencarian `q=kamera` hanya mengembalikan barang yang namanya mengandung "kamera" (tidak peka huruf besar/kecil).
   - Pengguna dengan status `belum` yang membuat pesanan mendapat 403.
   - Pesanan 12–15 Des lalu 14–16 Des untuk barang yang sama: pesanan kedua mendapat 409.
@@ -219,12 +219,12 @@ Masing-masing akan punya rencana sendiri setelah bagian ini selesai.
   - Total 3 hari kamera (350.000, deposit 2.000.000), ambil sendiri, tunai = `3_075_000`.
   - Bukan pemilik yang memanggil `/terima` mendapat 403.
   - `periksaBukti(sesuai=true)` → `statusDana = ditahan`, dan ada notifikasi berjudul `"Bukti transfer sudah diperiksa"`.
-- [ ] **Step 2:** Tes harus **FAIL**.
-- [ ] **Step 3:** Implementasikan.
+- [x] **Step 2:** Tes harus **FAIL**.
+- [x] **Step 3:** Implementasikan.
   - Cek bentrok tanggal dalam transaksi `SERIALIZABLE`. Hanya pesanan berstatus `menunggu_pemilik`, `diterima_pemilik`, atau `berjalan` yang memblokir tanggal.
   - Notifikasi "Pemilik menerima pesananmu" dikirim saat pemilik menerima pesanan.
-- [ ] **Step 4:** Tes harus **PASS**.
-- [ ] **Step 5:** Commit dengan pesan `feat(server): barang, kategori, dan pesanan`.
+- [x] **Step 4:** Tes harus **PASS**.
+- [x] **Step 5:** Commit dengan pesan `feat(server): barang, kategori, dan pesanan`.
 
 ### Task 7: Ulasan, chat, notifikasi, dan Hubungi tim
 
@@ -248,7 +248,7 @@ Masing-masing akan punya rencana sendiri setelah bagian ini selesai.
     - `POST /bantuan/{tiketId} {teks}`.
   - `BantuanLayanan.balas(tiketId: Int, adminId: Int, teks: String)` dan `BantuanLayanan.daftarTerbuka()`, dipakai di Bagian 2.
 
-- [ ] **Step 1:** Tulis tes yang gagal.
+- [x] **Step 1:** Tulis tes yang gagal.
   - Ulasan kedua untuk pesanan yang sama mendapat 409.
   - `bintang = 6` menghasilkan 400.
   - Pengguna A mengirim pesan, lalu B meminta percakapan: pesan itu `keluar == false`.
@@ -257,10 +257,10 @@ Masing-masing akan punya rencana sendiri setelah bagian ini selesai.
   - `dibaca-semua` membuat semua notifikasi `dibaca == true`.
   - Tiket topik `Verifikasi` langsung memuat 2 pesan (pesan pengguna dan balasan baku).
   - `balas` dari admin muncul di `GET /bantuan/{id}` sebagai pesan dengan `keluar == false`.
-- [ ] **Step 2:** Tes harus **FAIL**.
-- [ ] **Step 3:** Implementasikan. Ada pemeriksaan kepemilikan di setiap rute: tiket dan notifikasi orang lain menghasilkan 404, bukan 403, supaya keberadaannya tidak bocor.
-- [ ] **Step 4:** Tes harus **PASS**.
-- [ ] **Step 5:** Commit dengan pesan `feat(server): ulasan, chat, notifikasi, dan hubungi tim`.
+- [x] **Step 2:** Tes harus **FAIL**.
+- [x] **Step 3:** Implementasikan. Ada pemeriksaan kepemilikan di setiap rute: tiket dan notifikasi orang lain menghasilkan 404, bukan 403, supaya keberadaannya tidak bocor.
+- [x] **Step 4:** Tes harus **PASS**.
+- [x] **Step 5:** Commit dengan pesan `feat(server): ulasan, chat, notifikasi, dan hubungi tim`.
 
 ### Task 8: Seed data contoh
 
@@ -280,15 +280,15 @@ Masing-masing akan punya rencana sendiri setelah bagian ini selesai.
     - Pengguna demo: `penyewa@rentech.test` (terverifikasi), `pemilik@rentech.test` (terverifikasi, pemilik ke-7 barang), `diperiksa@rentech.test` (verifikasi menunggu dengan foto contoh), dan `ditolak@rentech.test` (dengan 2 alasan dari `VerifikasiDitolak` di `RentechNavHost.kt`). Sandi semua akun demo adalah `rentech123`.
     - 2 permintaan dari `contohPermintaan`, 1 riwayat `contohRiwayat`, percakapan `percakapanSewa`, dan 6 notifikasi `contohNotifikasi`, semuanya dengan teks yang persis sama.
 
-- [ ] **Step 1:** Tulis tes yang gagal.
+- [x] **Step 1:** Tulis tes yang gagal.
   - Setelah `jalankanSeed`, `GET /barang` mengembalikan 7 barang, dan barang 1 bernama "Kamera mirrorless full-frame" dengan harga 350000.
   - Seed yang dijalankan dua kali tetap menghasilkan 7 barang dan 1 admin.
   - Barang yang diubah setelah seed pertama tetap berisi data yang diubah setelah seed kedua.
   - Kalau `ADMIN_EMAIL` kosong, tidak ada pengguna dengan `admin = true`.
-- [ ] **Step 2:** Tes harus **FAIL**.
-- [ ] **Step 3:** Implementasikan.
-- [ ] **Step 4:** Tes harus **PASS**.
-- [ ] **Step 5:** Commit dengan pesan `feat(server): seed data contoh dan akun admin`.
+- [x] **Step 2:** Tes harus **FAIL**.
+- [x] **Step 3:** Implementasikan.
+- [x] **Step 4:** Tes harus **PASS**.
+- [x] **Step 5:** Commit dengan pesan `feat(server): seed data contoh dan akun admin`.
 
 ### Task 9: Deploy ke Railway
 
@@ -297,21 +297,21 @@ Masing-masing akan punya rencana sendiri setelah bagian ini selesai.
 - Create: `server/railway.json` (builder `DOCKERFILE`, healthcheck `/sehat`)
 - Modify: `README.md`, tambahkan bagian "Server" berisi cara menjalankan lokal, nama-nama env var, dan perintah seed. Nilai rahasia tidak ditulis.
 
-- [ ] **Step 1:** Pastikan `railway whoami` menampilkan akun Timowit. Kalau belum, minta pengguna menjalankan `! railway login`.
-- [ ] **Step 2:** Siapkan proyek Railway.
+- [x] **Step 1:** Pastikan `railway whoami` menampilkan akun Timowit. Kalau belum, minta pengguna menjalankan `! railway login`.
+- [x] **Step 2:** Siapkan proyek Railway.
   - `railway init` dengan nama proyek `rentech`.
   - `railway add --database postgres`.
   - Buat layanan `server` yang tersambung ke repo GitHub `Timowit/Rentech` dengan root directory `server`.
   - Pasang volume di `/data`.
-- [ ] **Step 3:** Isi variabel layanan `server`:
+- [x] **Step 3:** Isi variabel layanan `server`:
   - `DATABASE_URL=${{Postgres.DATABASE_URL}}`
   - `JWT_SECRET` acak 64 karakter, dibuat dengan `openssl rand -hex 32`
   - `OTP_DEV=true`
   - `FOTO_DIR=/data/foto`
   - `ADMIN_EMAIL` dan `ADMIN_SANDI`, diminta ke pengguna dan tidak ditulis di mana pun selain Railway
-- [ ] **Step 4:** Deploy dan buat domain publik dengan `railway domain`.
-- [ ] **Step 5:** Verifikasi:
+- [x] **Step 4:** Deploy dan buat domain publik dengan `railway domain`.
+- [x] **Step 5:** Verifikasi:
   - `curl https://<domain>/sehat` → `{"status":"ok"}`
   - `curl https://<domain>/barang | jq length` → `7`
   - `curl -o /dev/null -w '%{http_code}' https://<domain>/foto/privat/x.jpg` → `404`
-- [ ] **Step 6:** Commit dengan pesan `chore(server): deploy railway`, lalu push dengan `git push origin main`. Remote `github-timowit` dipakai karena `pakai-timo` aktif.
+- [x] **Step 6:** Commit dengan pesan `chore(server): deploy railway`, lalu push dengan `git push origin main`. Remote `github-timowit` dipakai karena `pakai-timo` aktif.

@@ -81,8 +81,8 @@ fun buatBarang(pemilikEmail: String, nama: String, harga: Long, deposit: Long, k
     UjiDb.ds.connection.use { c ->
         c.prepareStatement("insert into kategori (nama, urutan) values (?, 0) on conflict (nama) do nothing").apply { setString(1, kategori); executeUpdate() }
         c.prepareStatement(
-            "insert into barang (pemilik_id, kategori_id, nama, harga_per_hari, deposit, jarak_demo) " +
-                "values (?, (select id from kategori where nama = ?), ?, ?, ?, '1,2 km') returning id"
+            "insert into barang (pemilik_id, kategori_id, nama, harga_per_hari, deposit) " +
+                "values (?, (select id from kategori where nama = ?), ?, ?, ?) returning id"
         ).apply {
             setInt(1, idPengguna(pemilikEmail)); setString(2, kategori); setString(3, nama); setLong(4, harga); setLong(5, deposit)
         }.executeQuery().let { it.next(); it.getInt(1) }

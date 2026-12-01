@@ -1,5 +1,6 @@
 package com.rentech.app.ui.jelajah
 
+import com.rentech.app.ui.pemilik.pilihanKondisi
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -52,13 +53,13 @@ const val HARGA_TERTINGGI = 400_000f
 
 val pilihanJarak = listOf("≤ 2 km" to 2f, "≤ 5 km" to 5f, "≤ 10 km" to 10f, "Semua" to Float.MAX_VALUE)
 private val kategoriFilter = listOf("Kamera", "Laptop", "Proyektor", "Drone", "Audio", "Gimbal")
-private val pilihanKondisi = listOf("Baru", "Sangat baik", "Baik")
 
 data class FilterCari(
     val kategori: Set<String> = emptySet(),
     val hargaMin: Float = HARGA_TERENDAH,
     val hargaMax: Float = HARGA_TERTINGGI,
-    val jarak: Int = 1,
+    /** Indeks [pilihanJarak]. Bawaan "Semua" supaya barang tidak tersembunyi tanpa disadari. */
+    val jarak: Int = pilihanJarak.lastIndex,
     val kondisi: Set<String> = emptySet(),
 ) {
     /** Jumlah kelompok filter yang sedang aktif, untuk label "Filter · 2". */
@@ -71,16 +72,14 @@ data class FilterCari(
         ).count { it }
 }
 
-/** "1,2 km" → 1.2. Barang tanpa keterangan jarak dianggap dekat supaya tidak hilang dari hasil. */
-fun jarakKm(b: Barang): Float = b.jarak.removeSuffix(" km").replace(',', '.').toFloatOrNull() ?: 0f
-
-/** Barang dari [semua] yang cocok dengan kueri dan filter. Kondisi barang belum disimpan server, jadi belum ikut menyaring. */
+/** Barang dari [semua] yang cocok dengan kueri dan filter. */
 fun saringBarang(semua: List<Barang>, kueri: String, f: FilterCari): List<Barang> = semua.filter { b ->
     val k = kueri.trim()
     (k.isEmpty() || b.nama.contains(k, true) || b.kategori.contains(k, true)) &&
         (f.kategori.isEmpty() || b.kategori in f.kategori) &&
         b.hargaPerHari in f.hargaMin.toLong()..f.hargaMax.toLong() &&
-        jarakKm(b) <= pilihanJarak[f.jarak].second
+        b.jarakKm <= pilihanJarak[f.jarak].second &&
+        (f.kondisi.isEmpty() || b.kondisi in f.kondisi)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

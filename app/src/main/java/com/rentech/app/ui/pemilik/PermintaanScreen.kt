@@ -58,7 +58,12 @@ private val tabPermintaan = listOf("Baru", "Berjalan", "Selesai")
 
 /** E02. Pesanan masuk dari server, dikelompokkan Baru, Berjalan, Selesai. */
 @Composable
-fun PermintaanScreen(data: Muat<DataPemilik>, onChat: (Pesanan) -> Unit, onPilihTab: (Int) -> Unit) {
+fun PermintaanScreen(
+    data: Muat<DataPemilik>,
+    onChat: (Pesanan) -> Unit,
+    onBarangKembali: (Pesanan) -> Unit,
+    onPilihTab: (Int) -> Unit,
+) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val d = data.data
 
@@ -94,7 +99,9 @@ fun PermintaanScreen(data: Muat<DataPemilik>, onChat: (Pesanan) -> Unit, onPilih
                             }
                         )
                     }
-                    daftar.forEach { p -> KartuPermintaan(p, onBerubah = data::ulang, onChat = { onChat(p) }) }
+                    daftar.forEach { p ->
+                        KartuPermintaan(p, onBerubah = data::ulang, onChat = { onChat(p) }, onBarangKembali = { onBarangKembali(p) })
+                    }
                 }
             }
         }
@@ -103,7 +110,7 @@ fun PermintaanScreen(data: Muat<DataPemilik>, onChat: (Pesanan) -> Unit, onPilih
 }
 
 @Composable
-private fun KartuPermintaan(p: Pesanan, onBerubah: () -> Unit, onChat: () -> Unit) {
+private fun KartuPermintaan(p: Pesanan, onBerubah: () -> Unit, onChat: () -> Unit, onBarangKembali: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -117,6 +124,7 @@ private fun KartuPermintaan(p: Pesanan, onBerubah: () -> Unit, onChat: () -> Uni
                 "menunggu_pemilik" -> Lencana("Baru", OnPrimaryContainer, PrimaryContainer)
                 "diterima_pemilik" -> Lencana("Menunggu serah terima", Warning, WarningContainer)
                 "berjalan" -> Lencana("Berjalan", OnPrimaryContainer, PrimaryContainer)
+                "sengketa" -> Lencana("Diperiksa tim", Warning, WarningContainer)
                 "selesai" -> Lencana("Selesai", Success, SuccessContainer)
                 "ditolak_pemilik" -> Lencana("Kamu tolak", TextSecondary, SurfaceVariant)
                 else -> Lencana("Dibatalkan", TextSecondary, SurfaceVariant)
@@ -140,9 +148,24 @@ private fun KartuPermintaan(p: Pesanan, onBerubah: () -> Unit, onChat: () -> Uni
                 color = TextPrimary,
             )
         }
-        if (p.status == "menunggu_pemilik") TombolKeputusan(p, onBerubah)
-        else if (p.status in setOf("diterima_pemilik", "berjalan")) {
-            Tombol("Chat penyewa", onClick = onChat, gaya = GayaTombol.Lembut, tinggi = 44.dp, modifier = Modifier.fillMaxWidth())
+        if (p.status == "sengketa") {
+            Text(
+                "Laporanmu: ${p.laporanKerusakan.orEmpty()}. Usulan potongan ${rupiah(p.potonganDeposit)}, menunggu keputusan tim Rentech.",
+                style = Teks.Keterangan,
+                color = TextSecondary,
+            )
+        }
+        if (p.status == "selesai" && p.statusDeposit == "dipotong") {
+            Text("Kamu menerima ${rupiah(p.potonganDeposit)} dari deposit untuk kerusakan.", style = Teks.Keterangan, color = TextSecondary)
+        }
+        when (p.status) {
+            "menunggu_pemilik" -> TombolKeputusan(p, onBerubah)
+            "berjalan" -> Row(horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+                Tombol("Chat", onClick = onChat, gaya = GayaTombol.Garis, tinggi = 44.dp)
+                Tombol("Barang sudah kembali", onClick = onBarangKembali, tinggi = 44.dp, modifier = Modifier.weight(1f))
+            }
+            "diterima_pemilik", "sengketa" ->
+                Tombol("Chat penyewa", onClick = onChat, gaya = GayaTombol.Lembut, tinggi = 44.dp, modifier = Modifier.fillMaxWidth())
         }
     }
 }
@@ -150,5 +173,5 @@ private fun KartuPermintaan(p: Pesanan, onBerubah: () -> Unit, onChat: () -> Uni
 @Preview(heightDp = 917, widthDp = 412)
 @Composable
 private fun PermintaanPreview() {
-    RentechTheme { PermintaanScreen(muatContoh(DataPemilik(pratinjauBarang, listOf(pratinjauPesanan))), {}, {}) }
+    RentechTheme { PermintaanScreen(muatContoh(DataPemilik(pratinjauBarang, listOf(pratinjauPesanan))), {}, {}, {}) }
 }

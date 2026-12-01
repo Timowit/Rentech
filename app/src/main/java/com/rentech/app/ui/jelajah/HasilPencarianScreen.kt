@@ -30,6 +30,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.rentech.app.R
 import com.rentech.app.data.Barang
+import com.rentech.app.data.LokasiSaya
 import com.rentech.app.data.pratinjauBarang
 import com.rentech.app.ui.komponen.KontenMuat
 import com.rentech.app.ui.komponen.Muat
@@ -64,7 +65,7 @@ fun HasilPencarianScreen(
     val daftarSemua = semua.data.orEmpty()
     val hasil = saringBarang(daftarSemua, kueri, filter).let { daftar ->
         when (urutan) {
-            Urutan.Terdekat -> daftar.sortedBy(::jarakKm)
+            Urutan.Terdekat -> daftar.sortedBy { it.jarakKm }
             Urutan.Termurah -> daftar.sortedBy { it.hargaPerHari }
         }
     }
@@ -117,7 +118,7 @@ fun HasilPencarianScreen(
             KontenMuat(semua) { _ ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "${hasil.size} barang di sekitar Jakarta Selatan",
+                    "${hasil.size} barang di sekitar ${LokasiSaya.nama}",
                     style = Teks.Isi,
                     color = TextSecondary,
                     modifier = Modifier.weight(1f),

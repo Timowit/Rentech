@@ -162,6 +162,17 @@ textarea { resize: vertical; min-height: 44px; }
 .pembesar img { display: block; max-width: 100%; max-height: 78vh; margin: 0 auto; border-radius: 8px; }
 .pembesar p { font-weight: 500; margin: var(--s1) 0; }
 
+/* ---- Laporan kerusakan dan daftar tunggu ---- */
+.laporan { margin: 0 0 var(--s3); padding: var(--s2) var(--s3); background: var(--surface-variant); border-radius: 10px; }
+.berdampingan > div { display: grid; gap: var(--s2); }
+.berdampingan h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.form-potong { display: flex; gap: var(--s2); align-items: flex-end; flex-wrap: wrap; }
+.form-potong label { display: grid; gap: 4px; font-weight: 500; }
+.form-potong input { width: 180px; }
+.tabel { width: 100%; border-collapse: collapse; background: var(--surface); border-radius: var(--radius); overflow: hidden; }
+.tabel th, .tabel td { text-align: left; padding: var(--s2) var(--s3); border-bottom: 1px solid var(--outline); }
+.tabel th { font-weight: 600; font-size: 13px; color: var(--text-2); }
+
 /* ---- Layar sempit ---- */
 @media (max-width: 820px) {
   .kerangka { grid-template-columns: minmax(0, 1fr); }
