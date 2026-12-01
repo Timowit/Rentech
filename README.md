@@ -22,7 +22,7 @@ Rentech mempertemukan penyewa dan pemilik di satu tempat, dan seluruh alurnya di
 ## Fitur
 
 **Untuk penyewa**
-- Daftar dan masuk dengan kode OTP lewat WhatsApp, serta atur ulang kata sandi dengan kode yang sama
+- Daftar dan masuk dengan kode OTP lewat email, serta atur ulang kata sandi dengan kode yang sama
 - Verifikasi identitas dengan KTP dan swafoto
 - Memilih lokasi (kecamatan di Medan atau GPS) lalu mencari barang berdasarkan kategori, harga, jarak, dan kondisi
 - Melihat perkiraan lokasi barang di peta OpenStreetMap
@@ -56,7 +56,7 @@ Belum ada: pencairan otomatis ke rekening pemilik (masih diatur tim Rentech seca
 - Kotlin untuk aplikasi Android
 - Jetpack Compose dan Material 3 untuk antarmuka
 - OpenStreetMap untuk peta lokasi barang (tile langsung, dengan atribusi)
-- Fonnte untuk mengirim kode OTP lewat WhatsApp
+- Brevo untuk mengirim kode OTP lewat email
 - PostgreSQL di Railway untuk database
 
 ## Server
@@ -79,7 +79,8 @@ Tes memakai PostgreSQL sementara (embedded), jadi tidak perlu Docker.
 | `DATABASE_URL` | URL PostgreSQL. Di Railway: `${{Postgres.DATABASE_URL}}` |
 | `JWT_SECRET` | Kunci acak untuk token masuk |
 | `OTP_DEV` | `true` selama pengembangan: kode OTP selalu `123456` dan tidak dikirim |
-| `FONNTE_TOKEN` | Token API [Fonnte](https://fonnte.com) untuk mengirim kode OTP lewat WhatsApp. Wajib kalau `OTP_DEV` bukan `true` |
+| `BREVO_API_KEY` | Kunci API [Brevo](https://brevo.com) untuk mengirim kode OTP lewat email (gratis 300 email/hari). Wajib kalau `OTP_DEV` bukan `true` |
+| `EMAIL_PENGIRIM` | Alamat pengirim email kode, harus sudah diverifikasi sebagai sender di Brevo |
 | `FOTO_DIR` | Folder foto. Di Railway: `/data/foto` (volume) |
 | `ADMIN_EMAIL`, `ADMIN_SANDI` | Akun admin yang dibuat seed. Hanya diisi di Railway |
 | `PORT` | Diisi otomatis oleh Railway |

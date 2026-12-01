@@ -95,8 +95,8 @@ fun Application.modul(k: Konfigurasi, db: DataSource, pengirim: PengirimPesan? =
 
 fun main() {
     val k = Konfigurasi.dariEnv()
-    if (!k.otpDev && k.fonnteToken == null) {
-        org.slf4j.LoggerFactory.getLogger("Rentech").warn("OTP_DEV mati dan FONNTE_TOKEN kosong: kode OTP tidak bisa dikirim.")
+    if (!k.otpDev && (k.brevoApiKey == null || k.emailPengirim == null)) {
+        org.slf4j.LoggerFactory.getLogger("Rentech").warn("OTP_DEV mati dan BREVO_API_KEY/EMAIL_PENGIRIM kosong: kode OTP tidak bisa dikirim.")
     }
     val port = System.getenv("PORT")?.toIntOrNull() ?: 8080
     val db = buatDataSource(k)

@@ -16,7 +16,7 @@ object Pengguna : IntIdTable("pengguna") {
     val peranAktif = text("peran_aktif").default("penyewa")
     val admin = bool("admin").default(false)
     val statusVerifikasi = text("status_verifikasi").default("belum")
-    val hpTerverifikasi = bool("hp_terverifikasi").default(true)
+    val emailTerverifikasi = bool("email_terverifikasi").default(true)
     val sandiDiubah = timestampWithTimeZone("sandi_diubah").nullable()
     val dibuat = timestampWithTimeZone("dibuat").databaseGenerated()
 }

@@ -40,7 +40,7 @@ import com.rentech.app.ui.theme.TextPrimary
 import com.rentech.app.ui.theme.TextSecondary
 import com.rentech.app.ui.theme.TextTertiary
 
-/** Minta kode untuk kata sandi baru. Kode dikirim lewat WhatsApp ke nomor HP akun. */
+/** Minta kode untuk kata sandi baru. Kode dikirim ke email akun. */
 @Composable
 fun LupaSandiScreen(
     onKembali: () -> Unit,
@@ -71,7 +71,7 @@ fun LupaSandiScreen(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Lupa kata sandi?", style = Teks.Judul, color = TextPrimary)
             Text(
-                "Masukkan email akunmu. Kami kirim kode lewat WhatsApp ke nomor HP yang terdaftar di akun itu.",
+                "Masukkan email akunmu. Kami kirim kode untuk membuat kata sandi baru ke email itu.",
                 style = Teks.Isi,
                 color = TextSecondary,
             )
@@ -82,10 +82,10 @@ fun LupaSandiScreen(
 
 /** Catatan setelah meminta kode. Server menjawab sama untuk email terdaftar maupun tidak. */
 private fun catatanSandi(k: KirimKode): String =
-    if (k.dev) "Selama uji coba, WhatsApp belum dikirim. Pakai kode 123456."
-    else "Kalau email ini terdaftar, kode sudah dikirim lewat WhatsApp ke nomor HP akunnya."
+    if (k.dev) "Selama uji coba, email belum dikirim. Pakai kode 123456."
+    else "Kalau email ini terdaftar, kode sudah dikirim ke sana. Cek juga folder Spam."
 
-/** Kode dari WhatsApp lalu kata sandi baru. Setelah disimpan, token di perangkat lain tidak berlaku. */
+/** Kode dari email lalu kata sandi baru. Setelah disimpan, token di perangkat lain tidak berlaku. */
 @Composable
 fun AturUlangSandiScreen(
     email: String,
@@ -131,7 +131,7 @@ fun AturUlangSandiScreen(
         }
         Column(verticalArrangement = Arrangement.spacedBy(21.dp)) {
             KolomIsian(
-                "Kode dari WhatsApp", kode, { kode = it.filter(Char::isDigit).take(6) }, "6 digit",
+                "Kode dari email", kode, { kode = it.filter(Char::isDigit).take(6) }, "6 digit",
                 jenisKeyboard = KeyboardType.NumberPassword,
             )
             KolomIsian("Kata sandi baru", sandi, { sandi = it }, "••••••••••", sandi = true)
@@ -172,5 +172,5 @@ private fun LupaSandiPreview() {
 @Preview(heightDp = 917, widthDp = 412)
 @Composable
 private fun AturUlangSandiPreview() {
-    RentechTheme { AturUlangSandiScreen("nama@email.com", "Kode dikirim lewat WhatsApp.", {}, {}) }
+    RentechTheme { AturUlangSandiScreen("nama@email.com", "Kode dikirim ke na•••@email.com.", {}, {}) }
 }

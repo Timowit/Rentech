@@ -15,34 +15,34 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** OTP sungguhan (OTP_DEV mati) dengan pengirim palsu yang mencatat pesan WhatsApp. */
+/** OTP sungguhan (OTP_DEV mati) dengan pengirim palsu yang mencatat email. */
 class OtpTest {
     private val k = UjiDb.konfigurasi(otpDev = false)
     private val terkirim = mutableListOf<Pair<String, String>>()
-    private val pengirim = PengirimPesan { hp, teks -> terkirim += hp to teks }
+    private val pengirim = PengirimPesan { email, _, teks -> terkirim += email to teks }
 
     private fun kodeTerakhir() = Regex("\\d{6}").find(terkirim.last().second)!!.value
 
     private val akun = mapOf("nama" to "A", "email" to "a@uji.test", "noHp" to "081234567890", "sandi" to "rahasia123")
 
     @Test
-    fun `daftar mengirim kode acak ke whatsapp lalu kode itu membuka akun`() = ujiAplikasi(k, pengirim) { klien ->
+    fun `daftar mengirim kode acak ke email lalu kode itu membuka akun`() = ujiAplikasi(k, pengirim) { klien ->
         val r = klien.postJson("/akun/daftar", null, akun)
         assertEquals(HttpStatusCode.Created, r.status)
         val keluar = r.body<KirimKodeKeluar>()
-        assertEquals("0812•••7890", keluar.tujuan)
+        assertEquals("a•••@uji.test", keluar.tujuan)
         assertFalse(keluar.dev)
-        assertEquals("081234567890", terkirim.single().first)
+        assertEquals("a@uji.test", terkirim.single().first)
         assertEquals(HttpStatusCode.Unauthorized, klien.postJson("/akun/otp", null, mapOf("email" to "a@uji.test", "kode" to KODE_OTP_DEV)).status)
         val ok = klien.postJson("/akun/otp", null, mapOf("email" to "a@uji.test", "kode" to kodeTerakhir()))
         assertEquals(HttpStatusCode.OK, ok.status)
-        assertEquals("t", nilaiDb("select hp_terverifikasi from pengguna"))
+        assertEquals("t", nilaiDb("select email_terverifikasi from pengguna"))
         // Kode sekali pakai.
         assertEquals(HttpStatusCode.Unauthorized, klien.postJson("/akun/otp", null, mapOf("email" to "a@uji.test", "kode" to kodeTerakhir())).status)
     }
 
     @Test
-    fun `masuk sebelum nomor hp terverifikasi ditolak 428`() = ujiAplikasi(k, pengirim) { klien ->
+    fun `masuk sebelum email terverifikasi ditolak 428`() = ujiAplikasi(k, pengirim) { klien ->
         klien.postJson("/akun/daftar", null, akun)
         val r = klien.postJson("/akun/masuk", null, mapOf("email" to "a@uji.test", "sandi" to "rahasia123"))
         assertEquals(428, r.status.value)
@@ -72,17 +72,18 @@ class OtpTest {
     }
 
     @Test
-    fun `daftar ulang email yang belum terverifikasi memperbarui nomor`() = ujiAplikasi(k, pengirim) { klien ->
+    fun `daftar ulang email yang belum terverifikasi memperbarui data`() = ujiAplikasi(k, pengirim) { klien ->
         klien.postJson("/akun/daftar", null, akun)
         UjiDb.ds.connection.use { it.createStatement().execute("update kode_otp set dibuat = now() - interval '1 minute'") }
         assertEquals(HttpStatusCode.Created, klien.postJson("/akun/daftar", null, akun + ("noHp" to "089900001111")).status)
-        assertEquals("089900001111", terkirim.last().first)
+        assertEquals("a@uji.test", terkirim.last().first)
+        assertEquals("089900001111", nilaiDb("select no_hp from pengguna"))
         assertEquals("1", nilaiDb("select count(*) from pengguna"))
     }
 
     @Test
     fun `pengiriman gagal tetap membuat akun dan bisa dikirim ulang segera`() = ujiAplikasi(
-        k, { _, _ -> throw com.rentech.server.Gagal(HttpStatusCode.BadGateway, "WhatsApp mati") },
+        k, { _, _, _ -> throw com.rentech.server.Gagal(HttpStatusCode.BadGateway, "Email mati") },
     ) { klien ->
         val r = klien.postJson("/akun/daftar", null, akun)
         assertEquals(HttpStatusCode.Created, r.status)
@@ -125,6 +126,13 @@ class OtpTest {
     fun `lupa sandi email tak terdaftar menjawab sama tanpa mengirim`() = ujiAplikasi(k, pengirim) { klien ->
         assertEquals(HttpStatusCode.Accepted, klien.postJson("/akun/lupa-sandi", null, mapOf("email" to "x@uji.test")).status)
         assertTrue(terkirim.isEmpty())
+    }
+
+    @Test
+    fun `email disamarkan`() {
+        assertEquals("an•••@gmail.com", samarkanEmail("andi.pratama@gmail.com"))
+        assertEquals("a•••@x.id", samarkanEmail("a@x.id"))
+        assertEquals("email akunmu", samarkanEmail("rusak"))
     }
 
     @Test

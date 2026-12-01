@@ -36,18 +36,18 @@ private const val PESAN_JARINGAN = "Tidak bisa terhubung ke server. Periksa inte
 @Serializable private data class PesanGagal(val pesan: String)
 @Serializable private data class Token(val token: String)
 
-/** Status HTTP dari server saat nomor HP akun belum diverifikasi: aplikasi membuka layar OTP. */
+/** Status HTTP dari server saat email akun belum diverifikasi: aplikasi membuka layar OTP. */
 const val STATUS_PERLU_OTP = 428
 
-/** Hasil meminta kode verifikasi. [tujuan] nomor HP yang disamarkan; [dev] = kode uji coba 123456, tidak dikirim. */
+/** Hasil meminta kode verifikasi. [tujuan] email yang disamarkan; [dev] = kode uji coba 123456, tidak dikirim. */
 @Serializable
 data class KirimKode(val tujuan: String = "", val dev: Boolean = false, val terkirim: Boolean = true) {
     /** Catatan di bawah judul layar kode. */
     val catatan: String
         get() = when {
-            dev -> "Selama uji coba, WhatsApp belum dikirim. Pakai kode 123456."
+            dev -> "Selama uji coba, email belum dikirim. Pakai kode 123456."
             !terkirim -> "Kode belum terkirim. Ketuk Kirim ulang kode sebentar lagi."
-            else -> "Kode dikirim lewat WhatsApp ke $tujuan."
+            else -> "Kode dikirim ke $tujuan. Cek juga folder Spam."
         }
 }
 
@@ -124,18 +124,18 @@ object RentechApi {
         return saya()
     }
 
-    /** Daftar akun baru. Server langsung mengirim kode verifikasi lewat WhatsApp. */
+    /** Daftar akun baru. Server langsung mengirim kode verifikasi ke email. */
     suspend fun daftar(nama: String, email: String, noHp: String, sandi: String): KirimKode =
         minta(HttpMethod.Post, "akun/daftar") { jsonBody(DaftarMasuk(nama.trim(), email.trim(), noHp.trim(), sandi)) }
 
     suspend fun kirimUlangOtp(email: String): KirimKode =
         minta(HttpMethod.Post, "akun/otp/kirim") { jsonBody(EmailMasuk(email.trim())) }
 
-    /** Kirim kode untuk membuat kata sandi baru ke WhatsApp nomor HP akun. */
+    /** Kirim kode untuk membuat kata sandi baru ke email akun. */
     suspend fun lupaSandi(email: String): KirimKode =
         minta(HttpMethod.Post, "akun/lupa-sandi") { jsonBody(EmailMasuk(email.trim())) }
 
-    /** Kata sandi baru dengan kode dari WhatsApp. Token di perangkat lain berhenti berlaku. */
+    /** Kata sandi baru dengan kode dari email. Token di perangkat lain berhenti berlaku. */
     suspend fun aturSandi(email: String, kode: String, sandi: String) {
         minta<Unit>(HttpMethod.Post, "akun/atur-sandi") { jsonBody(AturSandiMasuk(email.trim(), kode, sandi)) }
     }
