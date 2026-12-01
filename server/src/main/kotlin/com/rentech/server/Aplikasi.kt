@@ -35,6 +35,7 @@ import com.rentech.server.sosial.rutPesan
 import com.rentech.server.sosial.rutUlasan
 import com.rentech.server.notifikasi.NotifikasiLayanan
 import com.rentech.server.pesanan.PesananLayanan
+import com.rentech.server.pesanan.rutPendapatan
 import com.rentech.server.pesanan.rutPesanan
 import com.rentech.server.seed.jalankanSeed
 import com.rentech.server.verifikasi.VerifikasiLayanan
@@ -82,6 +83,7 @@ fun Application.modul(k: Konfigurasi, db: DataSource, pengirim: PengirimPesan? =
         rutBarang(penyimpanan)
         rutLokasi()
         rutPesanan(pesanan)
+        rutPendapatan()
         rutUlasan()
         rutPesan()
         rutNotifikasi()

@@ -244,6 +244,9 @@ object RentechApi {
             )
         }
 
+    /** Pendapatan saya sebagai pemilik. */
+    suspend fun pendapatan(): Pendapatan = minta(HttpMethod.Get, "pendapatan")
+
     @Serializable private data class UlasanMasuk(val bintang: Int, val isi: String)
 
     suspend fun kirimUlasan(pesananId: Int, bintang: Int, isi: String) {

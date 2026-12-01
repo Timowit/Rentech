@@ -68,6 +68,7 @@ fun BerandaPemilikScreen(
     onTambahBarang: () -> Unit,
     onLihatPermintaan: () -> Unit,
     onNotifikasi: () -> Unit,
+    onPendapatan: () -> Unit,
     onPilihTab: (Int) -> Unit,
 ) {
     Column(Modifier.fillMaxSize().background(Background)) {
@@ -107,6 +108,19 @@ fun BerandaPemilikScreen(
                             "${d.baru.size}", "Permintaan baru", Modifier.weight(1f),
                             sorot = true, onClick = onLihatPermintaan,
                         )
+                    }
+
+                    Row(
+                        Modifier.fillMaxWidth().kartu(radius = 18.dp).clickable(onClick = onPendapatan).padding(18.dp),
+                        horizontalArrangement = Arrangement.spacedBy(13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Ikon(R.drawable.ikon_account_balance_wallet, Primary, ukuran = 22.dp)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Pendapatan", style = Teks.IsiTebal, color = TextPrimary)
+                            Text("Lihat yang sudah diterima dan yang masih ditahan", style = Teks.Keterangan, color = TextSecondary)
+                        }
+                        Ikon(R.drawable.ikon_chevron_right, TextTertiary, ukuran = 20.dp)
                     }
 
                     if (d.baru.isNotEmpty()) {
@@ -199,5 +213,5 @@ private fun KartuBarangSaya(b: Barang, sewa: Pesanan?) {
 @Preview(heightDp = 1035, widthDp = 412)
 @Composable
 private fun BerandaPemilikPreview() {
-    RentechTheme { BerandaPemilikScreen(muatContoh(DataPemilik(pratinjauBarang, listOf(pratinjauPesanan))), {}, {}, {}, {}) }
+    RentechTheme { BerandaPemilikScreen(muatContoh(DataPemilik(pratinjauBarang, listOf(pratinjauPesanan))), {}, {}, {}, {}, {}) }
 }

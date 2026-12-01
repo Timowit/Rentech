@@ -135,5 +135,22 @@ data class Pesan(
 @Serializable
 data class Tiket(val id: Int, val topik: String, val status: String, val pesan: List<Pesan>)
 
+/** GET /pendapatan: pendapatan pemilik dan rinciannya per sewa. */
+@Serializable
+data class Pendapatan(val diterima: Long, val ditahan: Long, val bulanIni: Long, val rincian: List<BarisPendapatan>)
+
+/** [status]: "diterima" atau "ditahan". */
+@Serializable
+data class BarisPendapatan(
+    val pesananId: Int,
+    val barang: String,
+    val penyewa: String,
+    val mulai: String,
+    val selesai: String,
+    val jumlah: Long,
+    val status: String,
+    val keterangan: String,
+)
+
 /** 350000 → "Rp350.000". */
 fun rupiah(nilai: Long): String = "Rp" + String.format(Locale.US, "%,d", nilai).replace(',', '.')
