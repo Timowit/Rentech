@@ -22,33 +22,41 @@ Rentech mempertemukan penyewa dan pemilik di satu tempat, dan seluruh alurnya di
 ## Fitur
 
 **Untuk penyewa**
-- Daftar dan masuk dengan verifikasi kode OTP
+- Daftar dan masuk dengan kode OTP lewat WhatsApp, serta atur ulang kata sandi dengan kode yang sama
 - Verifikasi identitas dengan KTP dan swafoto
-- Mencari barang berdasarkan kategori, harga, jarak, dan kondisi
+- Memilih lokasi (kecamatan di Medan atau GPS) lalu mencari barang berdasarkan kategori, harga, jarak, dan kondisi
+- Melihat perkiraan lokasi barang di peta OpenStreetMap
 - Melihat detail barang, harga per hari, deposit, dan profil pemilik
 - Memilih tanggal sewa dari kalender ketersediaan
 - Memilih cara serah terima: ambil sendiri atau diantar pemilik
 - Membayar dengan transfer bank lalu mengunggah bukti, atau membayar tunai saat serah terima
-- Memantau status sewa, mengonfirmasi barang diterima, dan memberi ulasan
+- Memotret kondisi barang saat menerima, memantau status sewa sampai deposit kembali, dan memberi ulasan
+- Chat dengan pemilik dan berbagi lokasi serah terima
 
 **Untuk pemilik**
-- Memasang barang dengan foto, kategori, dan kondisi
+- Memasang barang dengan foto, kategori, kondisi, dan kecamatan
 - Mengatur harga sewa, deposit, dan tanggal ketersediaan
 - Menerima atau menolak permintaan sewa
-- Melihat ringkasan barang dan permintaan dari beranda pemilik
+- Mengonfirmasi barang kembali, atau melaporkan kerusakan dengan foto dan usulan potongan deposit
+- Melihat ringkasan barang, permintaan, dan pendapatan dari beranda pemilik
 
 **Umum**
 - Berpindah peran antara penyewa dan pemilik dari halaman profil
 - Pusat bantuan
 - Daftar tunggu untuk masa pra-rilis
 
-Fitur yang sedang direncanakan: chat antara penyewa dan pemilik, berbagi lokasi saat serah terima, laporan kerusakan, dan halaman pendapatan pemilik.
+**Dasbor admin** (`/admin` di server): verifikasi identitas, bukti transfer, laporan kerusakan dan potongan deposit, hubungi tim, dan daftar tunggu.
+
+Uji coba berjalan di Kota Medan. Lokasi barang hanya sampai kecamatan; alamat lengkap dibagikan pemilik lewat chat.
+
+Belum ada: pencairan otomatis ke rekening pemilik (masih diatur tim Rentech secara manual).
 
 ## Teknologi
 
 - Kotlin untuk aplikasi Android
-- Jetpack Compose dan Material 3 untuk antarmuka (rencana)
-- OpenStreetMap untuk peta lokasi barang
+- Jetpack Compose dan Material 3 untuk antarmuka
+- OpenStreetMap untuk peta lokasi barang (tile langsung, dengan atribusi)
+- Fonnte untuk mengirim kode OTP lewat WhatsApp
 - PostgreSQL di Railway untuk database
 
 ## Server
@@ -70,7 +78,8 @@ Tes memakai PostgreSQL sementara (embedded), jadi tidak perlu Docker.
 |---|---|
 | `DATABASE_URL` | URL PostgreSQL. Di Railway: `${{Postgres.DATABASE_URL}}` |
 | `JWT_SECRET` | Kunci acak untuk token masuk |
-| `OTP_DEV` | `true` selama pengembangan, kode OTP-nya `123456` |
+| `OTP_DEV` | `true` selama pengembangan: kode OTP selalu `123456` dan tidak dikirim |
+| `FONNTE_TOKEN` | Token API [Fonnte](https://fonnte.com) untuk mengirim kode OTP lewat WhatsApp. Wajib kalau `OTP_DEV` bukan `true` |
 | `FOTO_DIR` | Folder foto. Di Railway: `/data/foto` (volume) |
 | `ADMIN_EMAIL`, `ADMIN_SANDI` | Akun admin yang dibuat seed. Hanya diisi di Railway |
 | `PORT` | Diisi otomatis oleh Railway |
