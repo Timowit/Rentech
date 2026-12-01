@@ -2,7 +2,7 @@ package com.rentech.app.data
 
 import com.rentech.app.BuildConfig
 import com.rentech.app.ui.jelajah.FilterCari
-import com.rentech.app.ui.jelajah.jarakKm
+import com.rentech.app.ui.jelajah.pilihanJarak
 import com.rentech.app.ui.jelajah.saringBarang
 import com.rentech.app.ui.sewa.DraftSewa
 import org.junit.Assert.assertEquals
@@ -23,10 +23,21 @@ class LogikaAplikasiTest {
     }
 
     @Test
-    fun `barang tanpa keterangan jarak tidak hilang dari hasil`() {
-        val baru = kamera.copy(id = 9, jarak = "")
-        assertEquals(0f, jarakKm(baru))
-        assertEquals(listOf(baru), saringBarang(listOf(baru), "", FilterCari()))
+    fun `jarak dihitung dari lokasi saya ke titik kecamatan barang`() {
+        // Medan Baru ke Medan Johor kira-kira 5 km garis lurus.
+        val km = jarakKm(3.5735, 98.6563, 3.5297, 98.6705)
+        assertEquals(5.1, km, 0.2)
+        assertEquals("< 1 km", teksJarak(0.4))
+        assertEquals("5,1 km", teksJarak(5.12))
+    }
+
+    @Test
+    fun `filter jarak dan kondisi menyaring barang`() {
+        // Lokasi bawaan Medan Baru: kamera di Medan Baru (0 km), proyektor di Medan Selayang (~2,7 km).
+        val semua = listOf(kamera, proyektor.copy(kondisi = "Sangat baik"))
+        assertEquals(listOf(kamera), saringBarang(semua, "", FilterCari(jarak = pilihanJarak.indexOfFirst { it.first == "≤ 2 km" })))
+        assertEquals(listOf(semua[1]), saringBarang(semua, "", FilterCari(kondisi = setOf("Sangat baik"))))
+        assertEquals(semua, saringBarang(semua, "", FilterCari()))
     }
 
     @Test
