@@ -276,6 +276,17 @@ object RentechApi {
 
     suspend fun tandaiDibaca(id: Int) = minta<Unit>(HttpMethod.Post, "notifikasi/$id/dibaca")
 
+    // ---------- Daftar tunggu ----------
+
+    @Serializable private data class DaftarTungguMasuk(val nama: String, val email: String, val kota: String, val peran: String, val kabari: Boolean)
+
+    /** Tanpa masuk. Mendaftar lagi dengan email yang sama memperbarui isian. */
+    suspend fun gabungDaftarTunggu(nama: String, email: String, kota: String, pemilik: Boolean, kabari: Boolean) {
+        minta<Unit>(HttpMethod.Post, "daftar-tunggu") {
+            jsonBody(DaftarTungguMasuk(nama.trim(), email.trim(), kota.trim(), if (pemilik) "pemilik" else "penyewa", kabari))
+        }
+    }
+
     // ---------- Hubungi tim ----------
 
     @Serializable private data class TiketMasuk(val topik: String, val teks: String?)

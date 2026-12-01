@@ -227,6 +227,15 @@ class AdminTest {
     }
 
     @Test
+    fun `daftar tunggu tampil di dasbor`() = ujiDasbor { api, browser ->
+        api.postJson("/daftar-tunggu", null, mapOf("nama" to "Rina", "email" to "rina@uji.test", "kota" to "Medan", "peran" to "pemilik"))
+        browser.masuk()
+        val html = browser.get("/admin/daftar-tunggu").bodyAsText()
+        assertTrue("rina@uji.test" in html)
+        assertTrue("1 orang mendaftar" in html)
+    }
+
+    @Test
     fun `bukti tidak sesuai butuh alasan`() = ujiDasbor { api, browser ->
         api.akunTerverifikasi("p@uji.test")
         val penyewa = api.akunTerverifikasi("s@uji.test")

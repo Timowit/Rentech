@@ -18,7 +18,7 @@ class MigrasiTest {
         assertEquals(
             setOf(
                 "pengguna", "verifikasi", "kategori", "barang", "foto_barang", "pesanan",
-                "ulasan", "pesan", "tiket_bantuan", "pesan_bantuan", "notifikasi", "kode_otp",
+                "ulasan", "pesan", "tiket_bantuan", "pesan_bantuan", "notifikasi", "kode_otp", "daftar_tunggu",
             ),
             ada,
         )

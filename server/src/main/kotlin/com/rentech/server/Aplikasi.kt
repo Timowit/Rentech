@@ -28,6 +28,7 @@ import com.rentech.server.foto.rutFoto
 import com.rentech.server.bantuan.BantuanLayanan
 import com.rentech.server.bantuan.rutBantuan
 import com.rentech.server.barang.rutBarang
+import com.rentech.server.daftartunggu.rutDaftarTunggu
 import com.rentech.server.barang.rutLokasi
 import com.rentech.server.notifikasi.rutNotifikasi
 import com.rentech.server.sosial.rutPesan
@@ -85,6 +86,7 @@ fun Application.modul(k: Konfigurasi, db: DataSource, pengirim: PengirimPesan? =
         rutPesan()
         rutNotifikasi()
         rutBantuan(bantuan)
+        rutDaftarTunggu()
     }
     rutAdmin(k, LayananAdmin(verifikasi, pesanan, bantuan, penyimpanan))
 }

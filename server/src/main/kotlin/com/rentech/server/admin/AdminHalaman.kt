@@ -2,6 +2,7 @@ package com.rentech.server.admin
 
 import com.rentech.server.ZONA_WIB
 import com.rentech.server.bantuan.TiketRingkasDto
+import com.rentech.server.daftartunggu.PesertaDto
 import com.rentech.server.pesanan.BuktiAntreanDto
 import com.rentech.server.pesanan.KerusakanAntreanDto
 import com.rentech.server.rupiah
@@ -25,6 +26,7 @@ enum class Menu(val judul: String, val alamat: String) {
     Bukti("Bukti transfer", "/admin/bukti"),
     Kerusakan("Laporan kerusakan", "/admin/kerusakan"),
     Bantuan("Hubungi tim", "/admin/bantuan"),
+    DaftarTunggu("Daftar tunggu", "/admin/daftar-tunggu"),
 }
 
 /** Pesan setelah aksi (pola Post/Redirect/Get). */
@@ -305,6 +307,33 @@ fun FlowContent.isiKerusakan(antrean: List<KerusakanAntreanDto>) {
                         }
                     }
                     button(type = ButtonType.submit, classes = "tombol bahaya") { +"Potong deposit" }
+                }
+            }
+        }
+    }
+}
+
+fun FlowContent.isiDaftarTunggu(peserta: List<PesertaDto>) {
+    val pemilik = peserta.count { it.peran == "pemilik" }
+    judulHalaman(
+        "Daftar tunggu",
+        "${peserta.size} orang mendaftar: ${peserta.size - pemilik} ingin menyewa, $pemilik ingin menyewakan.",
+    )
+    if (peserta.isEmpty()) {
+        kosong("Belum ada pendaftar", "Pendaftar dari layar Rentech segera hadir akan muncul di sini.")
+        return
+    }
+    table("tabel") {
+        thead { tr { listOf("Nama", "Email", "Kota", "Ingin", "Dikabari", "Mendaftar").forEach { th { +it } } } }
+        tbody {
+            peserta.forEach { p ->
+                tr {
+                    td { +p.nama }
+                    td { +p.email }
+                    td { +p.kota }
+                    td { +(if (p.peran == "pemilik") "Menyewakan" else "Menyewa") }
+                    td { +(if (p.kabari) "Ya" else "Tidak") }
+                    td { +waktu(p.dibuat) }
                 }
             }
         }

@@ -139,3 +139,12 @@ object Notifikasi : IntIdTable("notifikasi") {
     val dibaca = bool("dibaca").default(false)
     val dibuat = timestampWithTimeZone("dibuat").databaseGenerated()
 }
+
+object DaftarTunggu : IntIdTable("daftar_tunggu") {
+    val nama = text("nama")
+    val email = text("email")
+    val kota = text("kota")
+    val peran = text("peran")
+    val kabari = bool("kabari").default(true)
+    val dibuat = timestampWithTimeZone("dibuat").databaseGenerated()
+}

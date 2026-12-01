@@ -4,6 +4,7 @@ import com.rentech.server.Gagal
 import com.rentech.server.Konfigurasi
 import com.rentech.server.akun.cocokSandi
 import com.rentech.server.bantuan.BantuanLayanan
+import com.rentech.server.daftartunggu.daftarPeserta
 import com.rentech.server.db.Pengguna
 import com.rentech.server.foto.Penyimpanan
 import com.rentech.server.foto.tipeKonten
@@ -127,6 +128,12 @@ fun Application.rutAdmin(k: Konfigurasi, l: LayananAdmin) {
                 call.aksi(Menu.Kerusakan, "Keputusan terkirim ke penyewa dan pemilik.") {
                     l.pesanan.putuskanKerusakan(call.idWajib(), admin, potongan ?: throw Gagal(HttpStatusCode.BadRequest, "Isi potongan deposit"))
                 }
+            }
+
+            // ---- Daftar tunggu ----
+            get("/daftar-tunggu") {
+                call.wajibAdmin(sesi) ?: return@get
+                halaman(l, Menu.DaftarTunggu) { isiDaftarTunggu(daftarPeserta()) }
             }
 
             // ---- Hubungi tim ----
