@@ -17,7 +17,10 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import com.rentech.server.admin.LayananAdmin
 import com.rentech.server.admin.rutAdmin
+import com.rentech.server.akun.LayananKode
+import com.rentech.server.akun.PengirimPesan
 import com.rentech.server.akun.pasangAuth
+import com.rentech.server.akun.pengirimDariKonfigurasi
 import com.rentech.server.akun.rutAkun
 import com.rentech.server.db.buatDataSource
 import com.rentech.server.foto.Penyimpanan
@@ -62,7 +65,7 @@ fun Application.modulDasar() {
 }
 
 /** Seluruh server: modul dasar ditambah semua rute yang memakai database. */
-fun Application.modul(k: Konfigurasi, db: DataSource) {
+fun Application.modul(k: Konfigurasi, db: DataSource, pengirim: PengirimPesan? = pengirimDariKonfigurasi(k)) {
     Database.connect(db)
     modulDasar()
     pasangAuth(k)
@@ -72,7 +75,7 @@ fun Application.modul(k: Konfigurasi, db: DataSource) {
     val pesanan = PesananLayanan(penyimpanan, notifikasi)
     val bantuan = BantuanLayanan()
     routing {
-        rutAkun(k)
+        rutAkun(k, LayananKode(k, pengirim))
         rutFoto(penyimpanan)
         rutVerifikasi(verifikasi)
         rutBarang(penyimpanan)
@@ -88,6 +91,9 @@ fun Application.modul(k: Konfigurasi, db: DataSource) {
 
 fun main() {
     val k = Konfigurasi.dariEnv()
+    if (!k.otpDev && k.fonnteToken == null) {
+        org.slf4j.LoggerFactory.getLogger("Rentech").warn("OTP_DEV mati dan FONNTE_TOKEN kosong: kode OTP tidak bisa dikirim.")
+    }
     val port = System.getenv("PORT")?.toIntOrNull() ?: 8080
     val db = buatDataSource(k)
     migrasi(db)

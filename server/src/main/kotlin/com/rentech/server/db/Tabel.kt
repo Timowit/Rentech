@@ -16,6 +16,18 @@ object Pengguna : IntIdTable("pengguna") {
     val peranAktif = text("peran_aktif").default("penyewa")
     val admin = bool("admin").default(false)
     val statusVerifikasi = text("status_verifikasi").default("belum")
+    val hpTerverifikasi = bool("hp_terverifikasi").default(true)
+    val sandiDiubah = timestampWithTimeZone("sandi_diubah").nullable()
+    val dibuat = timestampWithTimeZone("dibuat").databaseGenerated()
+}
+
+object KodeOtp : IntIdTable("kode_otp") {
+    val pengguna = reference("pengguna_id", Pengguna, onDelete = ReferenceOption.CASCADE)
+    val tujuan = text("tujuan")
+    val kodeHash = text("kode_hash")
+    val kedaluwarsa = timestampWithTimeZone("kedaluwarsa")
+    val percobaan = integer("percobaan").default(0)
+    val dipakai = bool("dipakai").default(false)
     val dibuat = timestampWithTimeZone("dibuat").databaseGenerated()
 }
 

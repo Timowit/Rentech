@@ -25,11 +25,11 @@ object UjiDb {
         }
     }
 
-    fun konfigurasi(adminEmail: String? = null, adminSandi: String? = null) = Konfigurasi(
+    fun konfigurasi(adminEmail: String? = null, adminSandi: String? = null, otpDev: Boolean = true) = Konfigurasi(
         jdbcUrl = "", dbUser = "", dbSandi = "",
         jwtSecret = "rahasia-tes",
         adminEmail = adminEmail, adminSandi = adminSandi,
-        otpDev = true,
+        otpDev = otpDev,
         fotoDir = Files.createTempDirectory("foto-tes"),
     )
 }
@@ -37,10 +37,11 @@ object UjiDb {
 /** Aplikasi lengkap di atas database tes yang sudah dibersihkan. */
 fun ujiAplikasi(
     k: Konfigurasi = UjiDb.konfigurasi(),
+    pengirim: com.rentech.server.akun.PengirimPesan? = null,
     blok: suspend ApplicationTestBuilder.(HttpClient) -> Unit,
 ) = testApplication {
     UjiDb.bersihkan()
-    application { modul(k, UjiDb.ds) }
+    application { modul(k, UjiDb.ds, pengirim) }
     val klien = createClient { install(ContentNegotiation) { json(jsonRentech) } }
     blok(klien)
 }

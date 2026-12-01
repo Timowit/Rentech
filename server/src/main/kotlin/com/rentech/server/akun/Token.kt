@@ -11,6 +11,10 @@ import io.ktor.server.auth.authentication
 import io.ktor.server.auth.jwt.JWTPrincipal
 import io.ktor.server.auth.jwt.jwt
 import io.ktor.server.auth.principal
+import com.rentech.server.db.Pengguna
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.jdbc.select
+import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import java.time.Duration
 import java.util.Date
 
@@ -20,6 +24,7 @@ private val MASA_BERLAKU = Duration.ofDays(30)
 fun buatToken(k: Konfigurasi, penggunaId: Int): String = JWT.create()
     .withIssuer(PENERBIT)
     .withClaim("id", penggunaId)
+    .withIssuedAt(Date())
     .withExpiresAt(Date(System.currentTimeMillis() + MASA_BERLAKU.toMillis()))
     .sign(Algorithm.HMAC256(k.jwtSecret))
 
@@ -28,7 +33,15 @@ fun Application.pasangAuth(k: Konfigurasi) {
     authentication {
         jwt("app") {
             verifier(JWT.require(Algorithm.HMAC256(k.jwtSecret)).withIssuer(PENERBIT).build())
-            validate { kred -> kred.payload.getClaim("id").asInt()?.let { JWTPrincipal(kred.payload) } }
+            validate { kred ->
+                val id = kred.payload.getClaim("id").asInt() ?: return@validate null
+                // Token yang dibuat sebelum kata sandi terakhir diubah ditolak.
+                val diubah = transaction {
+                    Pengguna.select(Pengguna.sandiDiubah).where { Pengguna.id eq id }.firstOrNull()?.get(Pengguna.sandiDiubah)
+                }
+                val dibuat = kred.payload.issuedAt?.toInstant()?.epochSecond ?: 0
+                if (diubah != null && dibuat < diubah.toEpochSecond()) null else JWTPrincipal(kred.payload)
+            }
         }
     }
 }

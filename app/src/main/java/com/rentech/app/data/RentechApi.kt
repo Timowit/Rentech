@@ -35,7 +35,21 @@ private const val PESAN_JARINGAN = "Tidak bisa terhubung ke server. Periksa inte
 
 @Serializable private data class PesanGagal(val pesan: String)
 @Serializable private data class Token(val token: String)
-@Serializable private data class Id(val id: Int)
+
+/** Status HTTP dari server saat nomor HP akun belum diverifikasi: aplikasi membuka layar OTP. */
+const val STATUS_PERLU_OTP = 428
+
+/** Hasil meminta kode verifikasi. [tujuan] nomor HP yang disamarkan; [dev] = kode uji coba 123456, tidak dikirim. */
+@Serializable
+data class KirimKode(val tujuan: String = "", val dev: Boolean = false, val terkirim: Boolean = true) {
+    /** Catatan di bawah judul layar kode. */
+    val catatan: String
+        get() = when {
+            dev -> "Selama uji coba, WhatsApp belum dikirim. Pakai kode 123456."
+            !terkirim -> "Kode belum terkirim. Ketuk Kirim ulang kode sebentar lagi."
+            else -> "Kode dikirim lewat WhatsApp ke $tujuan."
+        }
+}
 
 /**
  * Satu-satunya pintu ke server Rentech. Layar tidak membuat permintaan HTTP sendiri.
@@ -100,6 +114,8 @@ object RentechApi {
     @Serializable private data class MasukMasuk(val email: String, val sandi: String)
     @Serializable private data class DaftarMasuk(val nama: String, val email: String, val noHp: String, val sandi: String)
     @Serializable private data class OtpMasuk(val email: String, val kode: String)
+    @Serializable private data class EmailMasuk(val email: String)
+    @Serializable private data class AturSandiMasuk(val email: String, val kode: String, val sandi: String)
     @Serializable private data class UbahSaya(val peranAktif: String)
 
     suspend fun masuk(email: String, sandi: String): Akun {
@@ -108,11 +124,23 @@ object RentechApi {
         return saya()
     }
 
-    suspend fun daftar(nama: String, email: String, noHp: String, sandi: String) {
-        minta<Id>(HttpMethod.Post, "akun/daftar") { jsonBody(DaftarMasuk(nama.trim(), email.trim(), noHp.trim(), sandi)) }
+    /** Daftar akun baru. Server langsung mengirim kode verifikasi lewat WhatsApp. */
+    suspend fun daftar(nama: String, email: String, noHp: String, sandi: String): KirimKode =
+        minta(HttpMethod.Post, "akun/daftar") { jsonBody(DaftarMasuk(nama.trim(), email.trim(), noHp.trim(), sandi)) }
+
+    suspend fun kirimUlangOtp(email: String): KirimKode =
+        minta(HttpMethod.Post, "akun/otp/kirim") { jsonBody(EmailMasuk(email.trim())) }
+
+    /** Kirim kode untuk membuat kata sandi baru ke WhatsApp nomor HP akun. */
+    suspend fun lupaSandi(email: String): KirimKode =
+        minta(HttpMethod.Post, "akun/lupa-sandi") { jsonBody(EmailMasuk(email.trim())) }
+
+    /** Kata sandi baru dengan kode dari WhatsApp. Token di perangkat lain berhenti berlaku. */
+    suspend fun aturSandi(email: String, kode: String, sandi: String) {
+        minta<Unit>(HttpMethod.Post, "akun/atur-sandi") { jsonBody(AturSandiMasuk(email.trim(), kode, sandi)) }
     }
 
-    /** Selama pengembangan, kode OTP dari server selalu 123456. */
+    /** Selama uji coba (OTP_DEV di server), kode OTP selalu 123456. */
     suspend fun verifikasiOtp(email: String, kode: String): Akun {
         val t: Token = minta(HttpMethod.Post, "akun/otp") { jsonBody(OtpMasuk(email.trim(), kode)) }
         Sesi.simpan(t.token)

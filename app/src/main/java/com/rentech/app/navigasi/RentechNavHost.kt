@@ -74,11 +74,13 @@ object Rute {
     const val ONBOARDING = "onboarding"
     const val MASUK = "masuk"
     const val DAFTAR = "daftar"
-    const val OTP = "otp?email={email}&hp={hp}"
+    const val OTP = "otp?email={email}&catatan={catatan}"
 
-    fun otp(email: String, noHp: String) = "otp?email=${Uri.encode(email)}&hp=${Uri.encode(noHp)}"
+    fun otp(email: String, catatan: String) = "otp?email=${Uri.encode(email)}&catatan=${Uri.encode(catatan)}"
     const val LUPA_SANDI = "lupa_sandi"
-    const val ATUR_ULANG_SANDI = "atur_ulang_sandi"
+    const val ATUR_ULANG_SANDI = "atur_ulang_sandi?email={email}&catatan={catatan}"
+
+    fun aturUlangSandi(email: String, catatan: String) = "atur_ulang_sandi?email=${Uri.encode(email)}&catatan=${Uri.encode(catatan)}"
     const val VERIFIKASI_IDENTITAS = "verifikasi_identitas"
     const val VERIFIKASI_DIPERIKSA = "verifikasi_diperiksa"
     const val VERIFIKASI_DITOLAK = "verifikasi_ditolak"
@@ -212,6 +214,7 @@ fun RentechNavHost() {
         composable(Rute.MASUK) {
             MasukScreen(
                 onMasuk = ::lanjutkan,
+                onPerluOtp = { email, catatan -> nav.navigate(Rute.otp(email, catatan)) },
                 onLupaSandi = { nav.navigate(Rute.LUPA_SANDI) },
                 onDaftar = { nav.navigate(Rute.DAFTAR) },
             )
@@ -219,7 +222,7 @@ fun RentechNavHost() {
         composable(Rute.DAFTAR) {
             DaftarScreen(
                 onKembali = { nav.popBackStack() },
-                onBuatAkun = { email, noHp -> nav.navigate(Rute.otp(email, noHp)) },
+                onBuatAkun = { email, catatan -> nav.navigate(Rute.otp(email, catatan)) },
                 onMasuk = { nav.popBackStack(Rute.MASUK, inclusive = false) },
             )
         }
@@ -227,12 +230,12 @@ fun RentechNavHost() {
             Rute.OTP,
             arguments = listOf(
                 navArgument("email") { type = NavType.StringType; defaultValue = "" },
-                navArgument("hp") { type = NavType.StringType; defaultValue = "" },
+                navArgument("catatan") { type = NavType.StringType; defaultValue = "" },
             ),
         ) { entri ->
             OtpScreen(
                 email = entri.arguments?.getString("email").orEmpty(),
-                nomorHp = entri.arguments?.getString("hp").orEmpty(),
+                catatanAwal = entri.arguments?.getString("catatan").orEmpty(),
                 onKembali = { nav.popBackStack() },
                 onVerifikasi = { a ->
                     // Peran yang dipilih di onboarding disimpan ke akun baru.
@@ -248,11 +251,19 @@ fun RentechNavHost() {
         composable(Rute.LUPA_SANDI) {
             LupaSandiScreen(
                 onKembali = { nav.popBackStack() },
-                onKirimTautan = { nav.navigate(Rute.ATUR_ULANG_SANDI) },
+                onKodeDikirim = { email, catatan -> nav.navigate(Rute.aturUlangSandi(email, catatan)) },
             )
         }
-        composable(Rute.ATUR_ULANG_SANDI) {
+        composable(
+            Rute.ATUR_ULANG_SANDI,
+            arguments = listOf(
+                navArgument("email") { type = NavType.StringType; defaultValue = "" },
+                navArgument("catatan") { type = NavType.StringType; defaultValue = "" },
+            ),
+        ) { entri ->
             AturUlangSandiScreen(
+                email = entri.arguments?.getString("email").orEmpty(),
+                catatanAwal = entri.arguments?.getString("catatan").orEmpty(),
                 onKembali = { nav.popBackStack() },
                 onSimpan = { nav.popBackStack(Rute.MASUK, inclusive = false) },
             )

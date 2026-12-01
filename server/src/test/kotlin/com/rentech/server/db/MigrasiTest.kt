@@ -8,7 +8,7 @@ import kotlin.test.assertFailsWith
 
 class MigrasiTest {
     @Test
-    fun `migrasi membuat sebelas tabel`() {
+    fun `migrasi membuat semua tabel`() {
         val ada = UjiDb.ds.connection.use { c ->
             val rs = c.createStatement().executeQuery(
                 "select table_name from information_schema.tables where table_schema='public' and table_name <> 'flyway_schema_history'"
@@ -18,7 +18,7 @@ class MigrasiTest {
         assertEquals(
             setOf(
                 "pengguna", "verifikasi", "kategori", "barang", "foto_barang", "pesanan",
-                "ulasan", "pesan", "tiket_bantuan", "pesan_bantuan", "notifikasi",
+                "ulasan", "pesan", "tiket_bantuan", "pesan_bantuan", "notifikasi", "kode_otp",
             ),
             ada,
         )

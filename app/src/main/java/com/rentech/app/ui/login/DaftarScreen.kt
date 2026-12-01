@@ -46,7 +46,8 @@ import com.rentech.app.ui.theme.TextSecondary
 fun DaftarScreen(
     onKembali: () -> Unit,
     /** Akun dibuat di server; lanjut ke OTP dengan email dan nomor HP yang diisi. */
-    onBuatAkun: (email: String, noHp: String) -> Unit,
+    /** Akun dibuat dan kode dikirim. [catatan] untuk layar OTP. */
+    onBuatAkun: (email: String, catatan: String) -> Unit,
     onMasuk: () -> Unit,
 ) {
     var nama by rememberSaveable { mutableStateOf("") }
@@ -62,7 +63,7 @@ fun DaftarScreen(
             PesanGalat(aksi.galat)
             Tombol(
                 if (aksi.sibuk) "Membuat akun…" else "Buat akun",
-                onClick = { aksi.jalankan({ RentechApi.daftar(nama, email, hp, sandi) }) { onBuatAkun(email.trim(), hp.trim()) } },
+                onClick = { aksi.jalankan({ RentechApi.daftar(nama, email, hp, sandi) }) { onBuatAkun(email.trim(), it.catatan) } },
                 aktif = setuju && !aksi.sibuk && nama.isNotBlank() && hp.isNotBlank() && email.isNotBlank() && sandi.length >= 8,
                 modifier = Modifier.fillMaxWidth(),
             )

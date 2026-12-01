@@ -38,9 +38,9 @@ class AkunTest {
     }
 
     @Test
-    fun `email ganda ditolak`() = ujiAplikasi { klien ->
+    fun `email ganda ditolak setelah nomor hp terverifikasi`() = ujiAplikasi { klien ->
         val badan = mapOf("nama" to "A", "email" to "a@uji.test", "noHp" to "1", "sandi" to "rahasia123")
-        assertEquals(HttpStatusCode.Created, klien.postJson("/akun/daftar", null, badan).status)
+        klien.akunBaru("a@uji.test")
         assertEquals(HttpStatusCode.Conflict, klien.postJson("/akun/daftar", null, badan).status)
     }
 
