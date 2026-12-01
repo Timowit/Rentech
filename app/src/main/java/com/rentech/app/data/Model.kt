@@ -121,9 +121,16 @@ data class Notifikasi(
     val dibuat: OffsetDateTime get() = OffsetDateTime.parse(waktu)
 }
 
-/** Satu pesan di chat atau Hubungi tim. keluar = dikirim oleh saya. */
+/** Satu pesan di chat atau Hubungi tim. keluar = dikirim oleh saya. [lat]/[lon] = lokasi yang dibagikan. */
 @Serializable
-data class Pesan(val teks: String, val waktu: String, val keluar: Boolean, val id: Int = 0)
+data class Pesan(
+    val teks: String,
+    val waktu: String,
+    val keluar: Boolean,
+    val id: Int = 0,
+    val lat: Double? = null,
+    val lon: Double? = null,
+)
 
 @Serializable
 data class Tiket(val id: Int, val topik: String, val status: String, val pesan: List<Pesan>)

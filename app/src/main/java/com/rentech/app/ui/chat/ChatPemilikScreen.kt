@@ -1,5 +1,9 @@
 package com.rentech.app.ui.chat
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import com.rentech.app.ui.komponen.PetaOsm
+import com.rentech.app.ui.komponen.rememberAmbilLokasi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -148,6 +152,31 @@ fun ChatPemilikScreen(
         }
     }
 
+    var mencariLokasi by remember { mutableStateOf(false) }
+    val bagikanLokasi = rememberAmbilLokasi { lokasi ->
+        mencariLokasi = false
+        if (lokasi == null) {
+            galat = "Lokasi tidak bisa dibaca. Nyalakan GPS dan izinkan akses lokasi."
+            return@rememberAmbilLokasi
+        }
+        scope.launch {
+            try {
+                RentechApi.bagikanLokasi(barang.id, lokasi.latitude, lokasi.longitude, dengan)
+                ambilBaru()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                galat = pesanGagal(e)
+            }
+        }
+    }
+    fun mulaiBagikanLokasi() {
+        if (mencariLokasi) return
+        mencariLokasi = true
+        galat = null
+        bagikanLokasi()
+    }
+
     LaunchedEffect(pesan.size) {
         if (pesan.isNotEmpty()) daftar.animateScrollToItem(daftar.layoutInfo.totalItemsCount - 1)
     }
@@ -172,9 +201,10 @@ fun ChatPemilikScreen(
                 .padding(start = 21.dp, end = 21.dp, bottom = 13.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            Chip(if (mencariLokasi) "Mencari lokasi…" else "Bagikan lokasi", terpilih = false, onClick = ::mulaiBagikanLokasi)
             if (adaPesanan) balasanCepat.forEach { Chip(it, terpilih = false, onClick = { kirim(it) }) }
         }
-        KolomPesan(draf, onUbah = { draf = it }, onKirim = { kirim(draf) })
+        KolomPesan(draf, onUbah = { draf = it }, onKirim = { kirim(draf) }, onLampiran = ::mulaiBagikanLokasi)
     }
 }
 
@@ -253,6 +283,10 @@ private fun Gelembung(p: Pesan) {
             verticalArrangement = Arrangement.spacedBy(3.dp),
             horizontalAlignment = Alignment.End,
         ) {
+            if (p.lat != null && p.lon != null) {
+                PetaOsm(p.lat, p.lon, Modifier.width(240.dp).height(140.dp), zoom = 16, label = "Lokasi serah terima")
+                Text("Ketuk peta untuk membuka di aplikasi peta", style = Teks.Keterangan, color = if (p.keluar) OnPrimary.copy(alpha = 0.72f) else TextTertiary)
+            }
             Text(p.teks, style = Teks.Isi, color = if (p.keluar) OnPrimary else TextPrimary)
             Text(
                 p.waktu,
@@ -282,6 +316,8 @@ fun KolomPesan(
     onUbah: (String) -> Unit,
     onKirim: () -> Unit,
     petunjuk: String = "Tulis pesan…",
+    /** Tombol + di kiri, misalnya bagikan lokasi. null = tombolnya tidak tampil. */
+    onLampiran: (() -> Unit)? = null,
 ) {
     Row(
         Modifier
@@ -293,7 +329,9 @@ fun KolomPesan(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TombolBulat(R.drawable.ikon_add, onClick = {}, ukuran = 44.dp, ukuranIkon = 22.dp, bergaris = false, latar = SurfaceVariant, warnaIkon = TextSecondary)
+        if (onLampiran != null) {
+            TombolBulat(R.drawable.ikon_my_location, onClick = onLampiran, ukuran = 44.dp, ukuranIkon = 22.dp, bergaris = false, latar = SurfaceVariant, warnaIkon = TextSecondary)
+        }
         BasicTextField(
             value = teks,
             onValueChange = onUbah,

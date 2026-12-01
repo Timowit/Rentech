@@ -112,6 +112,8 @@ object Pesan : IntIdTable("pesan") {
     val pengirim = reference("pengirim_id", Pengguna)
     val penerima = reference("penerima_id", Pengguna)
     val teks = text("teks")
+    val lat = double("lat").nullable()
+    val lon = double("lon").nullable()
     val dibaca = bool("dibaca").default(false)
     val dibuat = timestampWithTimeZone("dibuat").databaseGenerated()
 }

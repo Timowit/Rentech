@@ -252,7 +252,7 @@ object RentechApi {
 
     // ---------- Chat dengan pemilik ----------
 
-    @Serializable private data class TeksMasuk(val teks: String)
+    @Serializable private data class TeksMasuk(val teks: String, val lat: Double? = null, val lon: Double? = null)
 
     /** Pesan setelah id [setelah]. Pemilik wajib mengisi [dengan] (id penyewa); penyewa tidak perlu. */
     suspend fun percakapan(barangId: Int, dengan: Int? = null, setelah: Int = 0): List<Pesan> =
@@ -265,6 +265,14 @@ object RentechApi {
         minta<Unit>(HttpMethod.Post, "percakapan/$barangId") {
             dengan?.let { parameter("dengan", it) }
             jsonBody(TeksMasuk(teks))
+        }
+    }
+
+    /** Bagikan titik lokasi (misalnya tempat serah terima) di chat barang. */
+    suspend fun bagikanLokasi(barangId: Int, lat: Double, lon: Double, dengan: Int? = null) {
+        minta<Unit>(HttpMethod.Post, "percakapan/$barangId") {
+            dengan?.let { parameter("dengan", it) }
+            jsonBody(TeksMasuk("Lokasi serah terima", lat, lon))
         }
     }
 
