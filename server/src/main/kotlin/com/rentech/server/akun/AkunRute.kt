@@ -50,8 +50,8 @@ data class PenggunaDto(
 fun hashSandi(sandi: String): String = BCrypt.withDefaults().hashToString(BIAYA_BCRYPT, sandi.toCharArray())
 fun cocokSandi(sandi: String, hash: String): Boolean = BCrypt.verifyer().verify(sandi.toCharArray(), hash).verified
 
-/** Status 428 khusus untuk "nomor HP belum diverifikasi": aplikasi lalu membuka layar OTP. */
-val HP_BELUM_TERVERIFIKASI = HttpStatusCode(428, "Precondition Required")
+/** Status 428 khusus untuk "email belum diverifikasi": aplikasi lalu membuka layar OTP. */
+val EMAIL_BELUM_TERVERIFIKASI = HttpStatusCode(428, "Precondition Required")
 
 private fun idDariEmail(email: String): Pair<Int, String>? =
     Pengguna.select(Pengguna.id, Pengguna.sandiHash).where { Pengguna.email eq email.trim().lowercase() }
@@ -79,8 +79,8 @@ fun penggunaDto(id: Int): PenggunaDto = transaction {
 
 fun Route.rutAkun(k: Konfigurasi, kode: LayananKode) = route("/akun") {
     /**
-     * Daftar lalu kirim kode verifikasi ke nomor HP. Email yang sudah terdaftar tapi nomornya belum
-     * diverifikasi boleh didaftarkan ulang (misalnya salah ketik nomor HP).
+     * Daftar lalu kirim kode verifikasi ke email. Email yang sudah terdaftar tapi belum
+     * diverifikasi boleh didaftarkan ulang (misalnya lupa kata sandi sebelum sempat verifikasi).
      */
     post("/daftar") {
         val d = call.receive<DaftarMasuk>()
@@ -88,8 +88,8 @@ fun Route.rutAkun(k: Konfigurasi, kode: LayananKode) = route("/akun") {
         if (d.nama.isBlank() || !email.contains('@') || d.noHp.isBlank()) throw Gagal(HttpStatusCode.BadRequest, "Lengkapi nama, email, dan nomor HP")
         if (d.sandi.length < 8) throw Gagal(HttpStatusCode.BadRequest, "Kata sandi minimal 8 karakter")
         val id = transaction {
-            val ada = Pengguna.select(Pengguna.id, Pengguna.hpTerverifikasi).where { Pengguna.email eq email }.firstOrNull()
-            if (ada != null && ada[Pengguna.hpTerverifikasi]) throw Gagal(HttpStatusCode.Conflict, "Email sudah terdaftar")
+            val ada = Pengguna.select(Pengguna.id, Pengguna.emailTerverifikasi).where { Pengguna.email eq email }.firstOrNull()
+            if (ada != null && ada[Pengguna.emailTerverifikasi]) throw Gagal(HttpStatusCode.Conflict, "Email sudah terdaftar")
             if (ada != null) {
                 Pengguna.update({ Pengguna.id eq ada[Pengguna.id] }) {
                     it[nama] = d.nama.trim(); it[noHp] = d.noHp.trim(); it[sandiHash] = hashSandi(d.sandi)
@@ -101,25 +101,25 @@ fun Route.rutAkun(k: Konfigurasi, kode: LayananKode) = route("/akun") {
                     it[Pengguna.email] = email
                     it[noHp] = d.noHp.trim()
                     it[sandiHash] = hashSandi(d.sandi)
-                    it[hpTerverifikasi] = false
+                    it[emailTerverifikasi] = false
                 }.value
             }
         }
         // Akun tetap dibuat walau kode gagal terkirim; layar OTP menyediakan "Kirim ulang kode".
         val kirim = runCatching { kode.kirim(id, "daftar") }.getOrElse { e ->
             if (e !is Gagal) throw e
-            KirimKodeKeluar(samarkanHp(d.noHp), dev = k.otpDev, terkirim = false)
+            KirimKodeKeluar(samarkanEmail(email), dev = k.otpDev, terkirim = false)
         }
         call.respond(HttpStatusCode.Created, kirim)
     }
 
-    /** Kirim ulang kode verifikasi nomor HP. */
+    /** Kirim ulang kode verifikasi email. */
     post("/otp/kirim") {
         val email = call.receive<EmailMasuk>().email
         val akun = transaction {
-            Pengguna.select(Pengguna.id, Pengguna.hpTerverifikasi).where { Pengguna.email eq email.trim().lowercase() }.firstOrNull()
+            Pengguna.select(Pengguna.id, Pengguna.emailTerverifikasi).where { Pengguna.email eq email.trim().lowercase() }.firstOrNull()
         } ?: throw Gagal(HttpStatusCode.NotFound, "Akun tidak ditemukan")
-        if (akun[Pengguna.hpTerverifikasi]) throw Gagal(HttpStatusCode.Conflict, "Nomor HP sudah terverifikasi. Silakan masuk.")
+        if (akun[Pengguna.emailTerverifikasi]) throw Gagal(HttpStatusCode.Conflict, "Email sudah terverifikasi. Silakan masuk.")
         call.respond(kode.kirim(akun[Pengguna.id].value, "daftar"))
     }
 
@@ -127,7 +127,7 @@ fun Route.rutAkun(k: Konfigurasi, kode: LayananKode) = route("/akun") {
         val o = call.receive<OtpMasuk>()
         val id = transaction { idDariEmail(o.email)?.first } ?: throw Gagal(HttpStatusCode.Unauthorized, "Kode OTP salah")
         kode.periksa(id, "daftar", o.kode)
-        transaction { Pengguna.update({ Pengguna.id eq id }) { it[hpTerverifikasi] = true } }
+        transaction { Pengguna.update({ Pengguna.id eq id }) { it[emailTerverifikasi] = true } }
         call.respond(TokenKeluar(buatToken(k, id)))
     }
 
@@ -135,17 +135,17 @@ fun Route.rutAkun(k: Konfigurasi, kode: LayananKode) = route("/akun") {
         val m = call.receive<MasukMasuk>()
         val akun = transaction { idDariEmail(m.email) }
         if (akun == null || !cocokSandi(m.sandi, akun.second)) throw Gagal(HttpStatusCode.Unauthorized, "Email atau kata sandi salah")
-        val hpOk = transaction { Pengguna.select(Pengguna.hpTerverifikasi).where { Pengguna.id eq akun.first }.single()[Pengguna.hpTerverifikasi] }
-        if (!hpOk) {
+        val emailOk = transaction { Pengguna.select(Pengguna.emailTerverifikasi).where { Pengguna.id eq akun.first }.single()[Pengguna.emailTerverifikasi] }
+        if (!emailOk) {
             // Kirim kode baru sekalian, supaya layar OTP yang dibuka aplikasi langsung bisa dipakai.
             // Pesannya ditampilkan aplikasi di layar OTP.
             val hasil = runCatching { kode.kirim(akun.first, "daftar") }.getOrNull()
             throw Gagal(
-                HP_BELUM_TERVERIFIKASI,
+                EMAIL_BELUM_TERVERIFIKASI,
                 when {
-                    k.otpDev -> "Verifikasi nomor HP dulu. Selama uji coba, pakai kode $KODE_OTP_DEV."
-                    hasil != null -> "Verifikasi nomor HP dulu. Kode dikirim lewat WhatsApp ke ${hasil.tujuan}."
-                    else -> "Verifikasi nomor HP dulu. Ketuk Kirim ulang kode untuk menerima kode baru."
+                    k.otpDev -> "Verifikasi email dulu. Selama uji coba, pakai kode $KODE_OTP_DEV."
+                    hasil != null -> "Verifikasi email dulu. Kode dikirim ke ${hasil.tujuan}."
+                    else -> "Verifikasi email dulu. Ketuk Kirim ulang kode untuk menerima kode baru."
                 },
             )
         }
@@ -153,7 +153,7 @@ fun Route.rutAkun(k: Konfigurasi, kode: LayananKode) = route("/akun") {
     }
 
     /**
-     * Lupa kata sandi: kirim kode ke WhatsApp nomor HP akun. Jawabannya sama untuk email yang terdaftar
+     * Lupa kata sandi: kirim kode ke email akun. Jawabannya sama untuk email yang terdaftar
      * maupun tidak, supaya daftar email pengguna tidak bisa ditebak dari sini.
      */
     post("/lupa-sandi") {
@@ -167,10 +167,10 @@ fun Route.rutAkun(k: Konfigurasi, kode: LayananKode) = route("/akun") {
                 if (e.status != HttpStatusCode.TooManyRequests) throw e
             }
         }
-        call.respond(HttpStatusCode.Accepted, KirimKodeKeluar("nomor HP akunmu", dev = k.otpDev))
+        call.respond(HttpStatusCode.Accepted, KirimKodeKeluar("email akunmu", dev = k.otpDev))
     }
 
-    /** Kata sandi baru dengan kode dari WhatsApp. Semua token lama berhenti berlaku. */
+    /** Kata sandi baru dengan kode dari email. Semua token lama berhenti berlaku. */
     post("/atur-sandi") {
         val a = call.receive<AturSandiMasuk>()
         if (a.sandi.length < 8) throw Gagal(HttpStatusCode.BadRequest, "Kata sandi minimal 8 karakter")
@@ -180,8 +180,8 @@ fun Route.rutAkun(k: Konfigurasi, kode: LayananKode) = route("/akun") {
             Pengguna.update({ Pengguna.id eq id }) {
                 it[sandiHash] = hashSandi(a.sandi)
                 it[sandiDiubah] = java.time.OffsetDateTime.now()
-                // Kode sampai ke WhatsApp nomor ini, jadi nomornya terbukti milik pengguna.
-                it[hpTerverifikasi] = true
+                // Kode sampai ke email ini, jadi emailnya terbukti milik pengguna.
+                it[emailTerverifikasi] = true
             }
         }
         call.respond(HttpStatusCode.OK)

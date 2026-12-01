@@ -4,12 +4,13 @@ import com.rentech.server.Gagal
 import com.rentech.server.Konfigurasi
 import com.rentech.server.db.KodeOtp
 import com.rentech.server.db.Pengguna
-import com.rentech.server.jsonRentech
 import io.ktor.http.HttpStatusCode
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
@@ -21,7 +22,6 @@ import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.jetbrains.exposed.v1.jdbc.update
 import org.slf4j.LoggerFactory
 import java.net.URI
-import java.net.URLEncoder
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
@@ -38,55 +38,63 @@ private val MASA_KODE = Duration.ofMinutes(10)
 private val JEDA_KIRIM_ULANG = Duration.ofSeconds(45)
 private const val MAKS_PERCOBAAN = 5
 
-/** Hasil meminta kode. [tujuan] nomor HP yang disamarkan, [dev] = kode uji coba (123456), tidak dikirim. */
+/** Hasil meminta kode. [tujuan] email yang disamarkan, [dev] = kode uji coba (123456), tidak dikirim. */
 @Serializable
 data class KirimKodeKeluar(val tujuan: String, val dev: Boolean, val terkirim: Boolean = true)
 
-/** Pengirim pesan ke nomor HP. Di tes diganti pengirim palsu yang mencatat pesan. */
+/** Pengirim email. Di tes diganti pengirim palsu yang mencatat email. */
 fun interface PengirimPesan {
-    fun kirim(noHp: String, teks: String)
+    fun kirim(email: String, judul: String, teks: String)
 }
 
 /**
- * Kirim lewat WhatsApp memakai API Fonnte (https://fonnte.com).
- * Nomor diawali 0 diubah Fonnte ke 62 lewat countryCode.
+ * Kirim email lewat API Brevo (https://brevo.com). Lewat HTTPS, bukan SMTP,
+ * karena Railway memblokir port SMTP. [pengirim] harus alamat yang sudah diverifikasi di Brevo.
  */
-class PengirimFonnte(private val token: String) : PengirimPesan {
+class PengirimBrevo(private val apiKey: String, private val pengirim: String) : PengirimPesan {
     private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()
 
-    override fun kirim(noHp: String, teks: String) {
-        fun enc(s: String) = URLEncoder.encode(s, Charsets.UTF_8)
-        val badan = "target=${enc(noHp)}&message=${enc(teks)}&countryCode=62"
-        val minta = HttpRequest.newBuilder(URI("https://api.fonnte.com/send"))
+    override fun kirim(email: String, judul: String, teks: String) {
+        val badan = buildJsonObject {
+            putJsonObject("sender") { put("name", "Rentech"); put("email", pengirim) }
+            putJsonArray("to") { addJsonObject { put("email", email) } }
+            put("subject", judul)
+            put("textContent", teks)
+        }.toString()
+        val minta = HttpRequest.newBuilder(URI("https://api.brevo.com/v3/smtp/email"))
             .timeout(Duration.ofSeconds(15))
-            .header("Authorization", token)
-            .header("Content-Type", "application/x-www-form-urlencoded")
+            .header("api-key", apiKey)
+            .header("Content-Type", "application/json")
+            .header("Accept", "application/json")
             .POST(HttpRequest.BodyPublishers.ofString(badan))
             .build()
         val hasil = runCatching { http.send(minta, HttpResponse.BodyHandlers.ofString()) }.getOrElse {
-            log.warn("Fonnte tidak terjangkau: {}", it.message)
+            log.warn("Brevo tidak terjangkau: {}", it.message)
             throw Gagal(HttpStatusCode.BadGateway, "Kode belum bisa dikirim. Coba lagi sebentar lagi.")
         }
-        val ok = runCatching { jsonRentech.parseToJsonElement(hasil.body()) as JsonObject }.getOrNull()
-            ?.get("status")?.jsonPrimitive?.booleanOrNull == true
-        if (hasil.statusCode() !in 200..299 || !ok) {
-            log.warn("Fonnte menolak pengiriman ({}): {}", hasil.statusCode(), hasil.body().take(200))
-            throw Gagal(HttpStatusCode.BadGateway, "Kode belum bisa dikirim ke nomor ini. Periksa nomor HP atau coba lagi.")
+        if (hasil.statusCode() !in 200..299) {
+            log.warn("Brevo menolak pengiriman ({}): {}", hasil.statusCode(), hasil.body().take(200))
+            throw Gagal(HttpStatusCode.BadGateway, "Kode belum bisa dikirim ke email ini. Coba lagi sebentar lagi.")
         }
     }
 
     private companion object {
-        val log = LoggerFactory.getLogger(PengirimFonnte::class.java)
+        val log = LoggerFactory.getLogger(PengirimBrevo::class.java)
     }
 }
 
-/** Pengirim sesuai konfigurasi: Fonnte kalau tokennya ada, selain itu tidak ada. */
-fun pengirimDariKonfigurasi(k: Konfigurasi): PengirimPesan? = k.fonnteToken?.let(::PengirimFonnte)
+/** Pengirim sesuai konfigurasi: Brevo kalau kunci API dan email pengirim ada, selain itu tidak ada. */
+fun pengirimDariKonfigurasi(k: Konfigurasi): PengirimPesan? {
+    val kunci = k.brevoApiKey ?: return null
+    val dari = k.emailPengirim ?: return null
+    return PengirimBrevo(kunci, dari)
+}
 
-/** "081234567890" → "0812•••7890". */
-fun samarkanHp(noHp: String): String {
-    val d = noHp.filter(Char::isDigit)
-    return if (d.length < 8) "nomor HP akunmu" else d.take(4) + "•••" + d.takeLast(4)
+/** "andi.pratama@gmail.com" → "an•••@gmail.com". */
+fun samarkanEmail(email: String): String {
+    val at = email.indexOf('@')
+    if (at < 1) return "email akunmu"
+    return email.take(minOf(2, at)) + "•••" + email.substring(at)
 }
 
 /** Membuat, mengirim, dan memeriksa kode verifikasi 6 digit. */
@@ -99,12 +107,12 @@ class LayananKode(private val k: Konfigurasi, private val pengirim: PengirimPesa
     }
 
     /**
-     * Buat kode baru untuk [tujuan] ("daftar" atau "sandi") dan kirim ke nomor HP pengguna.
+     * Buat kode baru untuk [tujuan] ("daftar" atau "sandi") dan kirim ke email pengguna.
      * Kode lama untuk tujuan yang sama otomatis tidak berlaku. Minta ulang dibatasi sekali tiap 45 detik.
      */
     fun kirim(penggunaId: Int, tujuan: String): KirimKodeKeluar {
-        val noHp = transaction {
-            Pengguna.select(Pengguna.noHp).where { Pengguna.id eq penggunaId }.single()[Pengguna.noHp]
+        val email = transaction {
+            Pengguna.select(Pengguna.email).where { Pengguna.id eq penggunaId }.single()[Pengguna.email]
         }
         val kode = if (k.otpDev) KODE_OTP_DEV else (0 until 6).joinToString("") { acak.nextInt(10).toString() }
         val idKode = transaction {
@@ -122,23 +130,25 @@ class LayananKode(private val k: Konfigurasi, private val pengirim: PengirimPesa
                 it[kedaluwarsa] = OffsetDateTime.now().plus(MASA_KODE)
             }
         }
-        if (k.otpDev) return KirimKodeKeluar(samarkanHp(noHp), dev = true)
+        if (k.otpDev) return KirimKodeKeluar(samarkanEmail(email), dev = true)
         val p = pengirim ?: run {
             transaction { KodeOtp.deleteWhere { KodeOtp.id eq idKode } }
             throw Gagal(HttpStatusCode.ServiceUnavailable, "Pengiriman kode belum diatur. Hubungi tim Rentech.")
         }
-        val isi = when (tujuan) {
-            "sandi" -> "Kode untuk membuat kata sandi baru Rentech: $kode\nBerlaku 10 menit. Abaikan pesan ini kalau kamu tidak memintanya."
-            else -> "Kode verifikasi Rentech: $kode\nBerlaku 10 menit. Jangan berikan kode ini kepada siapa pun."
+        val (judul, isi) = when (tujuan) {
+            "sandi" -> "Kode kata sandi baru Rentech: $kode" to
+                "Kode untuk membuat kata sandi baru Rentech: $kode\n\nBerlaku 10 menit. Abaikan email ini kalau kamu tidak memintanya."
+            else -> "Kode verifikasi Rentech: $kode" to
+                "Kode verifikasi Rentech: $kode\n\nBerlaku 10 menit. Jangan berikan kode ini kepada siapa pun."
         }
         try {
-            p.kirim(noHp, isi)
+            p.kirim(email, judul, isi)
         } catch (e: Exception) {
             // Kode yang gagal dikirim dihapus supaya pengguna bisa langsung mencoba lagi.
             transaction { KodeOtp.deleteWhere { KodeOtp.id eq idKode } }
             throw e
         }
-        return KirimKodeKeluar(samarkanHp(noHp), dev = false)
+        return KirimKodeKeluar(samarkanEmail(email), dev = false)
     }
 
     /** Cocokkan kode terbaru. Benar: kode dipakai habis. Salah: percobaan bertambah, maksimal 5 kali. */

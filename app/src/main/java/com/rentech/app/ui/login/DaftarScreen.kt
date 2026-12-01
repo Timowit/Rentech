@@ -45,7 +45,7 @@ import com.rentech.app.ui.theme.TextSecondary
 @Composable
 fun DaftarScreen(
     onKembali: () -> Unit,
-    /** Akun dibuat di server; lanjut ke OTP dengan email dan nomor HP yang diisi. */
+    /** Akun dibuat di server; lanjut ke OTP dengan email yang diisi. */
     /** Akun dibuat dan kode dikirim. [catatan] untuk layar OTP. */
     onBuatAkun: (email: String, catatan: String) -> Unit,
     onMasuk: () -> Unit,

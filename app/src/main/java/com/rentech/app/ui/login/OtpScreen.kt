@@ -55,7 +55,7 @@ private const val PANJANG_KODE = 6
 private const val JEDA_KIRIM_ULANG = 45
 
 /**
- * Kode 6 digit yang dikirim server lewat WhatsApp ke nomor HP akun [email].
+ * Kode 6 digit yang dikirim server ke email akun [email].
  * [catatanAwal] dari server: ke nomor mana kodenya dikirim, atau kode uji coba selama OTP_DEV.
  */
 @Composable
@@ -92,7 +92,7 @@ fun OtpScreen(
                 aktif = kode.length == PANJANG_KODE && !aksi.sibuk,
                 modifier = Modifier.fillMaxWidth(),
             )
-            TautanTeks("Ganti nomor HP", onClick = onGantiNomor)
+            TautanTeks("Salah email? Ubah data", onClick = onGantiNomor)
         },
     ) {
         WadahIkon(
@@ -102,7 +102,7 @@ fun OtpScreen(
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Masukkan kode verifikasi", style = Teks.Judul, color = TextPrimary)
-            Text("Masukkan 6 digit kode verifikasi nomor HP kamu.", style = Teks.Isi, color = TextSecondary)
+            Text("Masukkan 6 digit kode yang kami kirim ke email kamu.", style = Teks.Isi, color = TextSecondary)
             if (catatan.isNotBlank()) Text(catatan, style = Teks.Keterangan, color = Primary)
         }
 
@@ -166,5 +166,5 @@ private fun KotakDigit(digit: String?, aktif: Boolean, modifier: Modifier = Modi
 @Preview(heightDp = 917, widthDp = 412)
 @Composable
 private fun OtpPreview() {
-    RentechTheme { OtpScreen("nama@email.com", "Kode dikirim lewat WhatsApp ke 0812•••7890.", {}, {}, {}) }
+    RentechTheme { OtpScreen("nama@email.com", "Kode dikirim ke na•••@email.com.", {}, {}, {}) }
 }
