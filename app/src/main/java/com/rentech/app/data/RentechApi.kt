@@ -159,13 +159,14 @@ object RentechApi {
         hargaPerHari: Long,
         deposit: Long,
         kelengkapan: String,
+        kondisi: String,
         lokasi: String,
         foto: List<ByteArray>,
     ): Barang = minta(HttpMethod.Post, "barang") {
         formulir(
             mapOf(
                 "nama" to nama, "kategori" to kategori, "hargaPerHari" to hargaPerHari.toString(),
-                "deposit" to deposit.toString(), "kelengkapan" to kelengkapan, "lokasi" to lokasi,
+                "deposit" to deposit.toString(), "kelengkapan" to kelengkapan, "kondisi" to kondisi, "lokasi" to lokasi,
             ),
             // foto0, foto1, … supaya urutannya terjaga di server.
             foto.mapIndexed { i, f -> "foto$i" to f }.toMap(),

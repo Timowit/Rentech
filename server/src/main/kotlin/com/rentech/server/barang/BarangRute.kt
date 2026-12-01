@@ -47,12 +47,17 @@ data class BarangDto(
     val hargaPerHari: Long,
     val deposit: Long,
     val kelengkapan: String,
+    /** Salah satu [KONDISI_BARANG]. */
+    val kondisi: String,
     /** Kecamatan pemilik. [lat]/[lon] adalah titik tengah kecamatan itu, bukan alamat pemilik. */
     val lokasi: String,
     val lat: Double,
     val lon: Double,
     val pemilik: PenggunaRingkasDto,
 )
+
+/** Sama dengan pilihanKondisi di aplikasi dan check di V4__kondisi_barang.sql. */
+val KONDISI_BARANG = listOf("Baru", "Sangat baik", "Baik")
 
 @Serializable
 data class ProfilPemilikDto(val pemilik: PenggunaRingkasDto, val barang: List<BarangDto>)
@@ -89,6 +94,7 @@ fun daftarBarang(filter: Op<Boolean>): List<BarangDto> {
             hargaPerHari = it[Barang.hargaPerHari],
             deposit = it[Barang.deposit],
             kelengkapan = it[Barang.kelengkapan],
+            kondisi = it[Barang.kondisi],
             lokasi = it[Barang.lokasi],
             lat = it[Barang.lat],
             lon = it[Barang.lon],
@@ -166,6 +172,9 @@ fun Route.rutBarang(penyimpanan: Penyimpanan) {
             val lokasi = m.teks["lokasi"]?.takeIf { it.isNotBlank() }
                 ?.let { kecamatan(it) ?: throw Gagal(HttpStatusCode.BadRequest, "Pilih kecamatan dari daftar") }
                 ?: kecamatan(LOKASI_BAWAAN)!!
+            val kondisi = m.teks["kondisi"]?.trim()?.takeIf { it.isNotEmpty() }?.let { k ->
+                KONDISI_BARANG.firstOrNull { it.equals(k, ignoreCase = true) } ?: throw Gagal(HttpStatusCode.BadRequest, "Kondisi barang tidak dikenal")
+            } ?: "Baik"
             val fotoMasuk = m.file.filterKeys { it.startsWith("foto") }.toSortedMap().values.toList()
             if (fotoMasuk.isEmpty()) throw Gagal(HttpStatusCode.BadRequest, "Tambahkan minimal satu foto barang")
             val path = fotoMasuk.map { penyimpanan.simpan(it, privat = false) }
@@ -179,6 +188,7 @@ fun Route.rutBarang(penyimpanan: Penyimpanan) {
                     it[hargaPerHari] = harga
                     it[Barang.deposit] = deposit
                     it[kelengkapan] = m.teks["kelengkapan"].orEmpty().trim()
+                    it[Barang.kondisi] = kondisi
                     it[Barang.lokasi] = lokasi.nama
                     it[lat] = lokasi.lat
                     it[lon] = lokasi.lon

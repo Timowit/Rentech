@@ -1,5 +1,6 @@
 package com.rentech.app.ui.jelajah
 
+import com.rentech.app.ui.theme.SurfaceVariant
 import com.rentech.app.ui.komponen.PetaOsm
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
@@ -110,6 +111,7 @@ fun DetailBarangScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Lencana(barang.kategori, OnPrimaryContainer, PrimaryContainer)
                         Lencana("Tersedia", Success, SuccessContainer)
+                        Lencana("Kondisi ${barang.kondisi.lowercase()}", TextSecondary, SurfaceVariant)
                     }
                     Text(barang.nama, style = Teks.Judul, color = TextPrimary)
                     Text(barang.kelengkapan, style = Teks.Isi, color = TextSecondary)

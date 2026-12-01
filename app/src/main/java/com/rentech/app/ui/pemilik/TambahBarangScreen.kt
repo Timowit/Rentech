@@ -81,7 +81,8 @@ import com.rentech.app.ui.theme.TextPrimary
 import com.rentech.app.ui.theme.TextSecondary
 import com.rentech.app.ui.theme.TextTertiary
 
-private val pilihanKondisi = listOf("Baru", "Sangat baik", "Baik")
+/** Sama dengan KONDISI_BARANG di server. */
+val pilihanKondisi = listOf("Baru", "Sangat baik", "Baik")
 private const val BATAS_DESKRIPSI = 500
 
 /** Sama dengan BATAS_JUMLAH_FILE di server. */
@@ -105,10 +106,7 @@ class DraftBarang {
     val langkah1Lengkap: Boolean get() = foto.isNotEmpty() && nama.isNotBlank() && kategori.isNotBlank()
     val hargaAngka: Long? get() = harga.toLongOrNull()?.takeIf { it > 0 }
 
-    /** Kondisi ditulis di depan kelengkapan, misalnya "Kondisi sangat baik. Baterai dua, tas." */
-    val kelengkapan: String
-        get() = listOf("Kondisi ${pilihanKondisi[kondisi].lowercase()}", deskripsi.trim())
-            .filter { it.isNotEmpty() }.joinToString(". ")
+    val kelengkapan: String get() = deskripsi.trim()
 
     fun kosongkan() {
         foto.clear(); nama = ""; kategori = ""; kondisi = 1; deskripsi = ""; harga = ""; deposit = ""; lokasi = LokasiSaya.nama
@@ -328,7 +326,7 @@ fun HargaKetersediaanScreen(draft: DraftBarang, onKembali: () -> Unit, onTerbit:
                         val foto = draft.foto.map { bacaFotoUntukUnggah(context, Uri.parse(it)) }
                         RentechApi.tambahBarang(
                             draft.nama, draft.kategori, harga ?: 0, draft.deposit.toLongOrNull() ?: 0,
-                            draft.kelengkapan, draft.lokasi, foto,
+                            draft.kelengkapan, pilihanKondisi[draft.kondisi], draft.lokasi, foto,
                         )
                     }) {
                         draft.kosongkan()

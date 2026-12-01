@@ -50,10 +50,11 @@ class BarangTest {
         assertEquals(listOf("Kamera"), klien.get("/kategori").body<List<String>>())
     }
 
-    private suspend fun io.ktor.client.HttpClient.pasangBarang(token: String, lokasi: String? = null) =
+    private suspend fun io.ktor.client.HttpClient.pasangBarang(token: String, lokasi: String? = null, kondisi: String? = null) =
         submitFormWithBinaryData("/barang", formData {
             append("nama", "Drone lipat 4K"); append("kategori", "Drone")
             lokasi?.let { append("lokasi", it) }
+            kondisi?.let { append("kondisi", it) }
             append("hargaPerHari", "200000"); append("deposit", "3000000"); append("kelengkapan", "Remote")
             append("foto", JPEG_KECIL, Headers.build { append(HttpHeaders.ContentDisposition, "filename=a.jpg") })
         }) { bearerAuth(token) }
@@ -119,5 +120,14 @@ class BarangTest {
         val k = klien.get("/lokasi").body<List<KecamatanDto>>()
         assertEquals(21, k.size)
         assertTrue(k.any { it.nama == "Medan Baru" })
+    }
+
+    @Test
+    fun `kondisi barang disimpan, bawaan baik, nilai lain ditolak`() = ujiAplikasi { klien ->
+        val token = klien.akunTerverifikasi("p@uji.test")
+        klien.pasangBarang(token, kondisi = "sangat baik")
+        klien.pasangBarang(token)
+        assertEquals(listOf("Baik", "Sangat baik"), klien.get("/barang").body<List<BarangDto>>().map { it.kondisi }.sorted())
+        assertEquals(HttpStatusCode.BadRequest, klien.pasangBarang(token, kondisi = "Rusak").status)
     }
 }

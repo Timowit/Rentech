@@ -34,6 +34,8 @@ data class Barang(
     val hargaPerHari: Long,
     val deposit: Long,
     val kelengkapan: String = "",
+    /** "Baru", "Sangat baik", atau "Baik". */
+    val kondisi: String = "Baik",
     /** Kecamatan pemilik. [lat]/[lon] adalah titik tengah kecamatan, bukan alamat pemilik. */
     val lokasi: String = "",
     val lat: Double = 0.0,

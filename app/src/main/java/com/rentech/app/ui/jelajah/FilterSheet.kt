@@ -1,5 +1,6 @@
 package com.rentech.app.ui.jelajah
 
+import com.rentech.app.ui.pemilik.pilihanKondisi
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -52,7 +53,6 @@ const val HARGA_TERTINGGI = 400_000f
 
 val pilihanJarak = listOf("≤ 2 km" to 2f, "≤ 5 km" to 5f, "≤ 10 km" to 10f, "Semua" to Float.MAX_VALUE)
 private val kategoriFilter = listOf("Kamera", "Laptop", "Proyektor", "Drone", "Audio", "Gimbal")
-private val pilihanKondisi = listOf("Baru", "Sangat baik", "Baik")
 
 data class FilterCari(
     val kategori: Set<String> = emptySet(),
@@ -72,13 +72,14 @@ data class FilterCari(
         ).count { it }
 }
 
-/** Barang dari [semua] yang cocok dengan kueri dan filter. Kondisi barang belum disimpan server, jadi belum ikut menyaring. */
+/** Barang dari [semua] yang cocok dengan kueri dan filter. */
 fun saringBarang(semua: List<Barang>, kueri: String, f: FilterCari): List<Barang> = semua.filter { b ->
     val k = kueri.trim()
     (k.isEmpty() || b.nama.contains(k, true) || b.kategori.contains(k, true)) &&
         (f.kategori.isEmpty() || b.kategori in f.kategori) &&
         b.hargaPerHari in f.hargaMin.toLong()..f.hargaMax.toLong() &&
-        b.jarakKm <= pilihanJarak[f.jarak].second
+        b.jarakKm <= pilihanJarak[f.jarak].second &&
+        (f.kondisi.isEmpty() || b.kondisi in f.kondisi)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

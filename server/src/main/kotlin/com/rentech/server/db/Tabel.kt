@@ -43,6 +43,7 @@ object Barang : IntIdTable("barang") {
     val hargaPerHari = long("harga_per_hari")
     val deposit = long("deposit")
     val kelengkapan = text("kelengkapan").default("")
+    val kondisi = text("kondisi").default("Baik")
     val lokasi = text("lokasi").default("Medan Baru")
     val lat = double("lat").default(3.5735)
     val lon = double("lon").default(98.6563)
