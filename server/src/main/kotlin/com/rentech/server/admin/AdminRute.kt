@@ -116,6 +116,19 @@ fun Application.rutAdmin(k: Konfigurasi, l: LayananAdmin) {
                 }
             }
 
+            // ---- Laporan kerusakan ----
+            get("/kerusakan") {
+                call.wajibAdmin(sesi) ?: return@get
+                halaman(l, Menu.Kerusakan) { isiKerusakan(l.pesanan.antreanKerusakan()) }
+            }
+            post("/kerusakan/{id}/putuskan") {
+                val admin = call.wajibAdmin(sesi) ?: return@post
+                val potongan = call.receiveParameters()["potongan"]?.trim()?.toLongOrNull()
+                call.aksi(Menu.Kerusakan, "Keputusan terkirim ke penyewa dan pemilik.") {
+                    l.pesanan.putuskanKerusakan(call.idWajib(), admin, potongan ?: throw Gagal(HttpStatusCode.BadRequest, "Isi potongan deposit"))
+                }
+            }
+
             // ---- Hubungi tim ----
             get("/bantuan") {
                 call.wajibAdmin(sesi) ?: return@get
@@ -143,7 +156,7 @@ fun Application.rutAdmin(k: Konfigurasi, l: LayananAdmin) {
                 }
             }
 
-            // ---- Foto privat: KTP, swafoto, bukti transfer ----
+            // ---- Foto privat: KTP, swafoto, bukti transfer, foto kondisi barang ----
             get("/foto/{path...}") {
                 call.wajibAdmin(sesi) ?: return@get
                 val path = call.parameters.getAll("path").orEmpty().joinToString("/")
@@ -191,6 +204,7 @@ private suspend fun io.ktor.server.routing.RoutingContext.halaman(
     val jumlah = mapOf(
         Menu.Verifikasi to l.verifikasi.antrean().size,
         Menu.Bukti to l.pesanan.antreanBukti().size,
+        Menu.Kerusakan to l.pesanan.antreanKerusakan().size,
         Menu.Bantuan to l.bantuan.daftarTerbuka().size,
     )
     val q = call.request.queryParameters

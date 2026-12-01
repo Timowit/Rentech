@@ -203,6 +203,30 @@ class AdminTest {
     }
 
     @Test
+    fun `laporan kerusakan tampil dengan foto lalu deposit bisa dipotong`() = ujiDasbor { api, browser ->
+        val pemilik = api.akunTerverifikasi("p@uji.test")
+        val penyewa = api.akunTerverifikasi("s@uji.test")
+        val barang = buatBarang("p@uji.test", "Kamera mirrorless full-frame", 350_000, 2_000_000)
+        val pesanan = api.postJson("/pesanan", penyewa, pesananBaru(barang, "2026-12-01", "2026-12-03"))
+            .body<JsonObject>()["id"]!!.jsonPrimitive.int
+        api.postJson("/pesanan/$pesanan/terima", pemilik, emptyMap())
+        api.postJson("/pesanan/$pesanan/diterima", penyewa, emptyMap())
+        api.submitFormWithBinaryData("/pesanan/$pesanan/kembali", formData {
+            append("kondisi", "rusak"); append("catatan", "Lensa tergores"); append("potongan", "400000")
+            append("foto0", JPEG_KECIL, Headers.build { append(HttpHeaders.ContentDisposition, "filename=k.jpg") })
+        }) { bearerAuth(pemilik) }
+
+        browser.masuk()
+        val html = browser.get("/admin/kerusakan").bodyAsText()
+        assertTrue("Lensa tergores" in html)
+        assertTrue(html.contains("/admin/foto/" + nilaiDb("select foto_kembali[1] from pesanan")))
+
+        assertTrue(browser.submitForm("/admin/kerusakan/$pesanan/putuskan", parameters { append("potongan", "abc") }).lokasi().contains("galat="))
+        browser.submitForm("/admin/kerusakan/$pesanan/putuskan", parameters { append("potongan", "400000") })
+        assertEquals("dipotong", nilaiDb("select status_deposit from pesanan"))
+    }
+
+    @Test
     fun `bukti tidak sesuai butuh alasan`() = ujiDasbor { api, browser ->
         api.akunTerverifikasi("p@uji.test")
         val penyewa = api.akunTerverifikasi("s@uji.test")

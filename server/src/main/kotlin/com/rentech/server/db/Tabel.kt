@@ -76,6 +76,12 @@ object Pesanan : IntIdTable("pesanan") {
     val buktiTransfer = text("bukti_transfer").nullable()
     val alasanBukti = text("alasan_bukti").nullable()
     val diterimaPenyewaPada = timestampWithTimeZone("diterima_penyewa_pada").nullable()
+    val statusDeposit = text("status_deposit").default("ditahan")
+    val potonganDeposit = long("potongan_deposit").default(0)
+    val laporanKerusakan = text("laporan_kerusakan").nullable()
+    val fotoSerah = array<String>("foto_serah").default(emptyList())
+    val fotoKembali = array<String>("foto_kembali").default(emptyList())
+    val dikembalikanPada = timestampWithTimeZone("dikembalikan_pada").nullable()
     val dibuat = timestampWithTimeZone("dibuat").databaseGenerated()
 }
 

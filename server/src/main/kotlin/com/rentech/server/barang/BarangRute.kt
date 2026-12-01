@@ -8,6 +8,7 @@ import com.rentech.server.db.Kategori
 import com.rentech.server.db.Pengguna
 import com.rentech.server.db.Pesanan
 import com.rentech.server.foto.Penyimpanan
+import com.rentech.server.foto.fotoBerurutan
 import com.rentech.server.foto.terimaMultipart
 import com.rentech.server.pesanan.STATUS_MEMBLOKIR
 import io.ktor.http.HttpStatusCode
@@ -175,7 +176,7 @@ fun Route.rutBarang(penyimpanan: Penyimpanan) {
             val kondisi = m.teks["kondisi"]?.trim()?.takeIf { it.isNotEmpty() }?.let { k ->
                 KONDISI_BARANG.firstOrNull { it.equals(k, ignoreCase = true) } ?: throw Gagal(HttpStatusCode.BadRequest, "Kondisi barang tidak dikenal")
             } ?: "Baik"
-            val fotoMasuk = m.file.filterKeys { it.startsWith("foto") }.toSortedMap().values.toList()
+            val fotoMasuk = m.fotoBerurutan()
             if (fotoMasuk.isEmpty()) throw Gagal(HttpStatusCode.BadRequest, "Tambahkan minimal satu foto barang")
             val path = fotoMasuk.map { penyimpanan.simpan(it, privat = false) }
             val barangId = transaction {

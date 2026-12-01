@@ -198,7 +198,23 @@ object RentechApi {
     suspend fun kirimBukti(pesananId: Int, foto: ByteArray): Pesanan =
         minta(HttpMethod.Post, "pesanan/$pesananId/bukti") { formulir(emptyMap(), mapOf("bukti" to foto)) }
 
-    suspend fun konfirmasiDiterima(pesananId: Int): Pesanan = minta(HttpMethod.Post, "pesanan/$pesananId/diterima")
+    /** [foto] = foto kondisi saat barang diterima (boleh kosong), disimpan privat sebagai bukti kalau ada sengketa. */
+    suspend fun konfirmasiDiterima(pesananId: Int, foto: List<ByteArray> = emptyList()): Pesanan =
+        minta(HttpMethod.Post, "pesanan/$pesananId/diterima") {
+            if (foto.isNotEmpty()) formulir(emptyMap(), foto.mapIndexed { i, f -> "foto$i" to f }.toMap())
+        }
+
+    /**
+     * Pemilik menerima barang kembali. [baik] = true: sewa selesai, deposit dikembalikan.
+     * false: laporan kerusakan dengan [catatan], [potongan] usulan, dan [foto]; tim Rentech yang memutuskan.
+     */
+    suspend fun terimaKembali(pesananId: Int, baik: Boolean, catatan: String = "", potongan: Long = 0, foto: List<ByteArray> = emptyList()): Pesanan =
+        minta(HttpMethod.Post, "pesanan/$pesananId/kembali") {
+            formulir(
+                mapOf("kondisi" to if (baik) "baik" else "rusak", "catatan" to catatan, "potongan" to potongan.toString()),
+                foto.mapIndexed { i, f -> "foto$i" to f }.toMap(),
+            )
+        }
 
     @Serializable private data class UlasanMasuk(val bintang: Int, val isi: String)
 

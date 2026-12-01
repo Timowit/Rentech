@@ -88,18 +88,23 @@ data class Pesanan(
     val biayaAntar: Long,
     val deposit: Long,
     val total: Long,
-    /** menunggu_pemilik, diterima_pemilik, ditolak_pemilik, berjalan, selesai, dibatalkan */
+    /** menunggu_pemilik, diterima_pemilik, ditolak_pemilik, berjalan, sengketa, selesai, dibatalkan */
     val status: String,
     /** belum, menunggu_cek, ditahan, diteruskan, tunai */
     val statusDana: String,
     val alasanBukti: String? = null,
+    /** ditahan, dikembalikan, dipotong */
+    val statusDeposit: String = "ditahan",
+    /** Usulan pemilik saat sengketa, atau potongan final setelah diputuskan tim Rentech. */
+    val potonganDeposit: Long = 0,
+    val laporanKerusakan: String? = null,
 ) {
     val tanggalMulai: LocalDate get() = LocalDate.parse(mulai)
     val tanggalSelesai: LocalDate get() = LocalDate.parse(selesai)
     val tunai: Boolean get() = metode == "tunai"
 
-    /** Masih berjalan dari sisi penyewa: belum ditolak, dibatalkan, atau selesai. */
-    val aktif: Boolean get() = status in setOf("menunggu_pemilik", "diterima_pemilik", "berjalan")
+    /** Masih berjalan: belum ditolak, dibatalkan, atau selesai. Sengketa masih menunggu keputusan tim. */
+    val aktif: Boolean get() = status in setOf("menunggu_pemilik", "diterima_pemilik", "berjalan", "sengketa")
 }
 
 @Serializable

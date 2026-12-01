@@ -20,6 +20,9 @@ class Multipart(val teks: Map<String, String>, val file: Map<String, ByteArray>)
     fun teksWajib(nama: String) = teks[nama]?.takeIf { it.isNotBlank() } ?: throw Gagal(HttpStatusCode.BadRequest, "Kolom $nama belum diisi")
 }
 
+/** File bernama foto, foto0, foto1, … sesuai urutan namanya. */
+fun Multipart.fotoBerurutan(): List<ByteArray> = file.filterKeys { it.startsWith("foto") }.toSortedMap().values.toList()
+
 /** Batas file per unggahan: cukup untuk 5 foto barang, atau KTP + swafoto. */
 const val BATAS_JUMLAH_FILE = 6
 

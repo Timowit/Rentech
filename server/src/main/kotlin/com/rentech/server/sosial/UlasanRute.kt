@@ -30,7 +30,7 @@ fun Route.rutUlasan() = authenticate("app") {
         transaction {
             val p = Pesanan.selectAll().where { Pesanan.id eq pesananId }.firstOrNull()
             if (p == null || p[Pesanan.penyewa].value != penyewa) throw Gagal(HttpStatusCode.NotFound, "Pesanan tidak ditemukan")
-            if (p[Pesanan.status] !in setOf("berjalan", "selesai")) throw Gagal(HttpStatusCode.Conflict, "Ulasan bisa diberikan setelah barang diterima")
+            if (p[Pesanan.status] !in setOf("berjalan", "sengketa", "selesai")) throw Gagal(HttpStatusCode.Conflict, "Ulasan bisa diberikan setelah barang diterima")
             val sudah = Ulasan.select(Ulasan.id).where { (Ulasan.pesanan eq pesananId) and (Ulasan.dari eq penyewa) }.any()
             if (sudah) throw Gagal(HttpStatusCode.Conflict, "Kamu sudah memberi ulasan untuk sewa ini")
             val pemilik = Barang.select(Barang.pemilik).where { Barang.id eq p[Pesanan.barang] }.single()[Barang.pemilik]
