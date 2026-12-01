@@ -43,8 +43,9 @@ object Barang : IntIdTable("barang") {
     val hargaPerHari = long("harga_per_hari")
     val deposit = long("deposit")
     val kelengkapan = text("kelengkapan").default("")
-    val lokasi = text("lokasi").default("Jakarta Selatan")
-    val jarakDemo = text("jarak_demo").default("")
+    val lokasi = text("lokasi").default("Medan Baru")
+    val lat = double("lat").default(3.5735)
+    val lon = double("lon").default(98.6563)
     val tersedia = bool("tersedia").default(true)
     val dibuat = timestampWithTimeZone("dibuat").databaseGenerated()
 }

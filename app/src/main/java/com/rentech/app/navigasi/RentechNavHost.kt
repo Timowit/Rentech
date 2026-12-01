@@ -285,6 +285,7 @@ fun RentechNavHost() {
                 onKategori = { nav.navigate(Rute.hasil(it)) },
                 onBarang = { nav.navigate(Rute.detail(it.id)) },
                 onLihatSemua = { nav.navigate(Rute.hasil("")) },
+                onNotifikasi = { nav.navigate(Rute.NOTIFIKASI) },
                 onPilihTab = { nav.bukaTabPenyewa(it) },
             )
         }

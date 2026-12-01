@@ -33,13 +33,21 @@ data class Barang(
     @SerialName("foto") val pathFoto: List<String> = emptyList(),
     val hargaPerHari: Long,
     val deposit: Long,
-    val jarak: String = "",
     val kelengkapan: String = "",
+    /** Kecamatan pemilik. [lat]/[lon] adalah titik tengah kecamatan, bukan alamat pemilik. */
     val lokasi: String = "",
+    val lat: Double = 0.0,
+    val lon: Double = 0.0,
     val pemilik: Pengguna,
 ) {
     /** Foto utama, atau null kalau barang belum punya foto. */
     val foto: String? get() = urlFoto(pathFoto.firstOrNull())
+
+    /** Jarak dari [LokasiSaya] dalam km. Ikut berubah saat pengguna mengganti lokasi. */
+    val jarakKm: Double get() = LokasiSaya.jarakKe(lat, lon)
+
+    /** Misalnya "1,2 km". */
+    val jarak: String get() = teksJarak(jarakKm)
 }
 
 @Serializable

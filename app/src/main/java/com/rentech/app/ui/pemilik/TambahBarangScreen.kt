@@ -1,5 +1,9 @@
 package com.rentech.app.ui.pemilik
 
+import androidx.compose.runtime.remember
+import com.rentech.app.data.LokasiSaya
+import com.rentech.app.ui.komponen.PilihKecamatanSheet
+import com.rentech.app.ui.komponen.TombolLokasi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -95,6 +99,9 @@ class DraftBarang {
     var harga by mutableStateOf("")
     var deposit by mutableStateOf("")
 
+    /** Kecamatan tempat barang bisa diambil. Bawaan: lokasi yang dipilih di beranda. */
+    var lokasi by mutableStateOf(LokasiSaya.nama)
+
     val langkah1Lengkap: Boolean get() = foto.isNotEmpty() && nama.isNotBlank() && kategori.isNotBlank()
     val hargaAngka: Long? get() = harga.toLongOrNull()?.takeIf { it > 0 }
 
@@ -104,7 +111,7 @@ class DraftBarang {
             .filter { it.isNotEmpty() }.joinToString(". ")
 
     fun kosongkan() {
-        foto.clear(); nama = ""; kategori = ""; kondisi = 1; deskripsi = ""; harga = ""; deposit = ""
+        foto.clear(); nama = ""; kategori = ""; kondisi = 1; deskripsi = ""; harga = ""; deposit = ""; lokasi = LokasiSaya.nama
     }
 }
 
@@ -140,6 +147,15 @@ fun TambahBarangScreen(draft: DraftBarang, kategori: List<String>, onKembali: ()
         ActivityResultContracts.PickMultipleVisualMedia(MAKS_FOTO),
     ) { uri: List<Uri> ->
         uri.forEach { if (draft.foto.size < MAKS_FOTO) draft.foto.add(it.toString()) }
+    }
+    var pilihLokasi by remember { mutableStateOf(false) }
+    if (pilihLokasi) {
+        PilihKecamatanSheet(
+            judul = "Lokasi barang",
+            terpilih = draft.lokasi,
+            onTutup = { pilihLokasi = false },
+            onPilih = { draft.lokasi = it.nama; pilihLokasi = false },
+        )
     }
 
     KerangkaTambahBarang(
@@ -230,6 +246,16 @@ fun TambahBarangScreen(draft: DraftBarang, kategori: List<String>, onKembali: ()
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Lokasi barang", style = Teks.Label, color = TextPrimary)
+                TombolLokasi(draft.lokasi, onClick = { pilihLokasi = true }, tinggi = 44.dp)
+                Text(
+                    "Penyewa hanya melihat kecamatannya. Alamat lengkap kamu bagikan lewat chat.",
+                    style = Teks.Keterangan,
+                    color = TextTertiary,
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Kelengkapan dan catatan", style = Teks.Label, color = TextPrimary)
                 BasicTextField(
                     value = draft.deskripsi,
@@ -302,7 +328,7 @@ fun HargaKetersediaanScreen(draft: DraftBarang, onKembali: () -> Unit, onTerbit:
                         val foto = draft.foto.map { bacaFotoUntukUnggah(context, Uri.parse(it)) }
                         RentechApi.tambahBarang(
                             draft.nama, draft.kategori, harga ?: 0, draft.deposit.toLongOrNull() ?: 0,
-                            draft.kelengkapan, foto,
+                            draft.kelengkapan, draft.lokasi, foto,
                         )
                     }) {
                         draft.kosongkan()

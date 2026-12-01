@@ -142,6 +142,11 @@ object RentechApi {
 
     suspend fun barang(id: Int): Barang = minta(HttpMethod.Get, "barang/$id")
 
+    /** Kecamatan Medan beserta titik tengahnya. Dimuat sekali lalu disimpan. */
+    suspend fun lokasi(): List<Kecamatan> = daftarKecamatan ?: minta<List<Kecamatan>>(HttpMethod.Get, "lokasi").also { daftarKecamatan = it }
+
+    @Volatile private var daftarKecamatan: List<Kecamatan>? = null
+
     /** Tanggal yang sudah dipesan orang lain, untuk kalender sewa. */
     suspend fun tanggalTerpakai(barangId: Int): Set<LocalDate> =
         minta<List<String>>(HttpMethod.Get, "barang/$barangId/tanggal-terpakai").map(LocalDate::parse).toSet()
@@ -154,12 +159,13 @@ object RentechApi {
         hargaPerHari: Long,
         deposit: Long,
         kelengkapan: String,
+        lokasi: String,
         foto: List<ByteArray>,
     ): Barang = minta(HttpMethod.Post, "barang") {
         formulir(
             mapOf(
                 "nama" to nama, "kategori" to kategori, "hargaPerHari" to hargaPerHari.toString(),
-                "deposit" to deposit.toString(), "kelengkapan" to kelengkapan,
+                "deposit" to deposit.toString(), "kelengkapan" to kelengkapan, "lokasi" to lokasi,
             ),
             // foto0, foto1, … supaya urutannya terjaga di server.
             foto.mapIndexed { i, f -> "foto$i" to f }.toMap(),

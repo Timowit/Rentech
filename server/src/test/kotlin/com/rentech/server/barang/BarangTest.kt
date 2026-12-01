@@ -50,9 +50,10 @@ class BarangTest {
         assertEquals(listOf("Kamera"), klien.get("/kategori").body<List<String>>())
     }
 
-    private suspend fun io.ktor.client.HttpClient.pasangBarang(token: String) =
+    private suspend fun io.ktor.client.HttpClient.pasangBarang(token: String, lokasi: String? = null) =
         submitFormWithBinaryData("/barang", formData {
             append("nama", "Drone lipat 4K"); append("kategori", "Drone")
+            lokasi?.let { append("lokasi", it) }
             append("hargaPerHari", "200000"); append("deposit", "3000000"); append("kelengkapan", "Remote")
             append("foto", JPEG_KECIL, Headers.build { append(HttpHeaders.ContentDisposition, "filename=a.jpg") })
         }) { bearerAuth(token) }
@@ -87,5 +88,36 @@ class BarangTest {
         buatBarang("p@uji.test", "Kamera", 350_000, 0)
         val profil = klien.get("/pemilik/${idPengguna("p@uji.test")}").body<ProfilPemilikDto>()
         assertEquals(listOf("Kamera"), profil.barang.map { it.nama })
+    }
+
+    @Test
+    fun `lokasi barang dari pemilik, kosong jadi lokasi bawaan`() = ujiAplikasi { klien ->
+        val token = klien.akunTerverifikasi("p@uji.test")
+        klien.pasangBarang(token, lokasi = "  Medan Johor ")
+        klien.pasangBarang(token)
+        assertEquals(listOf("Medan Baru", "Medan Johor"), klien.get("/barang").body<List<BarangDto>>().map { it.lokasi }.sorted())
+    }
+
+    @Test
+    fun `lokasi di luar daftar kecamatan ditolak`() = ujiAplikasi { klien ->
+        val token = klien.akunTerverifikasi("p@uji.test")
+        assertEquals(HttpStatusCode.BadRequest, klien.pasangBarang(token, lokasi = "Jakarta Selatan").status)
+    }
+
+    @Test
+    fun `koordinat barang mengikuti kecamatan`() = ujiAplikasi { klien ->
+        val token = klien.akunTerverifikasi("p@uji.test")
+        klien.pasangBarang(token, lokasi = "medan johor")
+        val b = klien.get("/barang").body<List<BarangDto>>().single()
+        assertEquals("Medan Johor", b.lokasi)
+        assertEquals(3.5297, b.lat)
+        assertEquals(98.6705, b.lon)
+    }
+
+    @Test
+    fun `daftar kecamatan medan`() = ujiAplikasi { klien ->
+        val k = klien.get("/lokasi").body<List<KecamatanDto>>()
+        assertEquals(21, k.size)
+        assertTrue(k.any { it.nama == "Medan Baru" })
     }
 }

@@ -46,9 +46,11 @@ data class BarangDto(
     val foto: List<String>,
     val hargaPerHari: Long,
     val deposit: Long,
-    val jarak: String,
     val kelengkapan: String,
+    /** Kecamatan pemilik. [lat]/[lon] adalah titik tengah kecamatan itu, bukan alamat pemilik. */
     val lokasi: String,
+    val lat: Double,
+    val lon: Double,
     val pemilik: PenggunaRingkasDto,
 )
 
@@ -86,9 +88,10 @@ fun daftarBarang(filter: Op<Boolean>): List<BarangDto> {
             foto = foto[id].orEmpty(),
             hargaPerHari = it[Barang.hargaPerHari],
             deposit = it[Barang.deposit],
-            jarak = it[Barang.jarakDemo],
             kelengkapan = it[Barang.kelengkapan],
             lokasi = it[Barang.lokasi],
+            lat = it[Barang.lat],
+            lon = it[Barang.lon],
             pemilik = ringkas(it),
         )
     }
@@ -159,6 +162,10 @@ fun Route.rutBarang(penyimpanan: Penyimpanan) {
             val kategori = m.teksWajib("kategori").trim()
             val harga = m.teksWajib("hargaPerHari").toLongOrNull()?.takeIf { it > 0 } ?: throw Gagal(HttpStatusCode.BadRequest, "Harga per hari tidak valid")
             val deposit = m.teks["deposit"]?.toLongOrNull()?.takeIf { it >= 0 } ?: 0
+            // Kecamatan dipilih pemilik di aplikasi dari GET /lokasi. Kosong = lokasi bawaan.
+            val lokasi = m.teks["lokasi"]?.takeIf { it.isNotBlank() }
+                ?.let { kecamatan(it) ?: throw Gagal(HttpStatusCode.BadRequest, "Pilih kecamatan dari daftar") }
+                ?: kecamatan(LOKASI_BAWAAN)!!
             val fotoMasuk = m.file.filterKeys { it.startsWith("foto") }.toSortedMap().values.toList()
             if (fotoMasuk.isEmpty()) throw Gagal(HttpStatusCode.BadRequest, "Tambahkan minimal satu foto barang")
             val path = fotoMasuk.map { penyimpanan.simpan(it, privat = false) }
@@ -172,6 +179,9 @@ fun Route.rutBarang(penyimpanan: Penyimpanan) {
                     it[hargaPerHari] = harga
                     it[Barang.deposit] = deposit
                     it[kelengkapan] = m.teks["kelengkapan"].orEmpty().trim()
+                    it[Barang.lokasi] = lokasi.nama
+                    it[lat] = lokasi.lat
+                    it[lon] = lokasi.lon
                 }.value
                 path.forEachIndexed { i, p -> FotoBarang.insert { it[barang] = baru; it[FotoBarang.path] = p; it[urutan] = i } }
                 baru

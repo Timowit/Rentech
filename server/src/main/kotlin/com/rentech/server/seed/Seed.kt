@@ -16,6 +16,7 @@ import com.rentech.server.db.buatDataSource
 import com.rentech.server.db.migrasi
 import com.rentech.server.foto.Penyimpanan
 import com.rentech.server.pesanan.BIAYA_LAYANAN
+import com.rentech.server.barang.kecamatan
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.insert
@@ -37,17 +38,17 @@ const val SANDI_DEMO = "rentech123"
 // Sama dengan kategoriBarang di ContohBarang.kt.
 private val KATEGORI = listOf("Kamera", "Laptop", "Proyektor", "Drone", "Audio", "Konsol game", "Gimbal", "Tablet")
 
-private class BarangContoh(val nama: String, val kategori: String, val foto: String, val harga: Long, val deposit: Long, val jarak: String, val kelengkapan: String)
+private class BarangContoh(val nama: String, val kategori: String, val foto: String, val harga: Long, val deposit: Long, val lokasi: String, val kelengkapan: String)
 
 // Sama dengan contohBarang di ContohBarang.kt, urutan menentukan id 1..7.
 private val BARANG = listOf(
-    BarangContoh("Kamera mirrorless full-frame", "Kamera", "foto_kamera", 350_000, 2_000_000, "1,2 km", "Lensa kit, baterai dua, kartu memori 64 GB"),
-    BarangContoh("Laptop kerja 14 inci", "Laptop", "foto_laptop", 75_000, 1_000_000, "2,4 km", "Pengisi daya dan tas laptop"),
-    BarangContoh("Proyektor portabel", "Proyektor", "foto_proyektor", 120_000, 1_000_000, "3,1 km", "Kabel HDMI, remote, dan tripod mini"),
-    BarangContoh("Drone lipat 4K", "Drone", "foto_drone", 200_000, 3_000_000, "2,8 km", "Remote, tiga baterai, dan tas"),
-    BarangContoh("Konsol game + 2 stik", "Konsol game", "foto_konsol", 90_000, 1_500_000, "3,5 km", "Dua stik, kabel HDMI, dan pengisi daya"),
-    BarangContoh("Gimbal stabilizer", "Gimbal", "foto_gimbal", 45_000, 500_000, "1,8 km", "Tripod mini dan kabel pengisi daya"),
-    BarangContoh("Headphone peredam bising", "Audio", "foto_headphone", 40_000, 500_000, "3,3 km", "Kabel audio dan tas"),
+    BarangContoh("Kamera mirrorless full-frame", "Kamera", "foto_kamera", 350_000, 2_000_000, "Medan Baru", "Lensa kit, baterai dua, kartu memori 64 GB"),
+    BarangContoh("Laptop kerja 14 inci", "Laptop", "foto_laptop", 75_000, 1_000_000, "Medan Petisah", "Pengisi daya dan tas laptop"),
+    BarangContoh("Proyektor portabel", "Proyektor", "foto_proyektor", 120_000, 1_000_000, "Medan Selayang", "Kabel HDMI, remote, dan tripod mini"),
+    BarangContoh("Drone lipat 4K", "Drone", "foto_drone", 200_000, 3_000_000, "Medan Johor", "Remote, tiga baterai, dan tas"),
+    BarangContoh("Konsol game + 2 stik", "Konsol game", "foto_konsol", 90_000, 1_500_000, "Medan Sunggal", "Dua stik, kabel HDMI, dan pengisi daya"),
+    BarangContoh("Gimbal stabilizer", "Gimbal", "foto_gimbal", 45_000, 500_000, "Medan Polonia", "Tripod mini dan kabel pengisi daya"),
+    BarangContoh("Headphone peredam bising", "Audio", "foto_headphone", 40_000, 500_000, "Medan Helvetia", "Kabel audio dan tas"),
 )
 
 /**
@@ -133,7 +134,10 @@ private fun isiContoh(penyimpanan: Penyimpanan) {
             it[hargaPerHari] = b.harga
             it[deposit] = b.deposit
             it[kelengkapan] = b.kelengkapan
-            it[jarakDemo] = b.jarak
+            val k = kecamatan(b.lokasi)!!
+            it[lokasi] = k.nama
+            it[lat] = k.lat
+            it[lon] = k.lon
         }.value
         FotoBarang.insert { it[barang] = id; it[path] = fotoSeed(penyimpanan, b.foto) }
         id

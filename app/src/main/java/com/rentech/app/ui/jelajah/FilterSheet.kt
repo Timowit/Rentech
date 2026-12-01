@@ -58,7 +58,8 @@ data class FilterCari(
     val kategori: Set<String> = emptySet(),
     val hargaMin: Float = HARGA_TERENDAH,
     val hargaMax: Float = HARGA_TERTINGGI,
-    val jarak: Int = 1,
+    /** Indeks [pilihanJarak]. Bawaan "Semua" supaya barang tidak tersembunyi tanpa disadari. */
+    val jarak: Int = pilihanJarak.lastIndex,
     val kondisi: Set<String> = emptySet(),
 ) {
     /** Jumlah kelompok filter yang sedang aktif, untuk label "Filter · 2". */
@@ -71,16 +72,13 @@ data class FilterCari(
         ).count { it }
 }
 
-/** "1,2 km" → 1.2. Barang tanpa keterangan jarak dianggap dekat supaya tidak hilang dari hasil. */
-fun jarakKm(b: Barang): Float = b.jarak.removeSuffix(" km").replace(',', '.').toFloatOrNull() ?: 0f
-
 /** Barang dari [semua] yang cocok dengan kueri dan filter. Kondisi barang belum disimpan server, jadi belum ikut menyaring. */
 fun saringBarang(semua: List<Barang>, kueri: String, f: FilterCari): List<Barang> = semua.filter { b ->
     val k = kueri.trim()
     (k.isEmpty() || b.nama.contains(k, true) || b.kategori.contains(k, true)) &&
         (f.kategori.isEmpty() || b.kategori in f.kategori) &&
         b.hargaPerHari in f.hargaMin.toLong()..f.hargaMax.toLong() &&
-        jarakKm(b) <= pilihanJarak[f.jarak].second
+        b.jarakKm <= pilihanJarak[f.jarak].second
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
