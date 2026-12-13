@@ -77,4 +77,17 @@ class LogikaAplikasiTest {
         d.diantar = true
         assertEquals(3 * 350_000L + 25_000 + 25_000 + 2_000_000, d.total)
     }
+
+    @Test
+    fun `notifikasi HP hanya untuk yang baru, belum dibaca, dan dinyalakan`() {
+        fun n(id: Int, tujuan: String = "sewa_saya", dibaca: Boolean = false) =
+            Notifikasi(id, "pesan", "Judul", "Isi", "2026-12-13T09:00:00+07:00", true, tujuan, dibaca)
+        val semua = listOf(n(5, "chat"), n(4), n(3, dibaca = true), n(2))
+        fun id(terakhir: Int?, pesanan: Boolean = true, chat: Boolean = true) = yangPerluDikabarkan(semua, terakhir, pesanan, chat).map { it.id }
+        assertEquals(emptyList<Int>(), id(null))
+        assertEquals(listOf(4, 5), id(2))
+        assertEquals(listOf(4), id(2, chat = false))
+        assertEquals(listOf(5), id(2, pesanan = false))
+        assertEquals(emptyList<Int>(), id(5))
+    }
 }

@@ -1,5 +1,13 @@
 package com.rentech.app.navigasi
 
+import com.rentech.app.ui.profil.SyaratScreen
+import com.rentech.app.ui.profil.HapusAkunScreen
+import com.rentech.app.ui.profil.RekeningScreen
+import com.rentech.app.ui.profil.GantiSandiScreen
+import com.rentech.app.ui.profil.UbahProfilScreen
+import com.rentech.app.ui.profil.PengaturanScreen
+import com.rentech.app.notifikasi.NotifikasiHp
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -131,7 +139,16 @@ object Rute {
     const val PROFIL = "profil"
     const val BANTUAN = "bantuan"
     const val NOTIFIKASI = "notifikasi"
-    const val HUBUNGI_TIM = "hubungi_tim?verifikasi={verifikasi}"
+    const val HUBUNGI_TIM = "hubungi_tim?verifikasi={verifikasi}&laporan={laporan}"
+    const val PENGATURAN = "pengaturan"
+    const val UBAH_PROFIL = "ubah_profil"
+    const val GANTI_SANDI = "ganti_sandi"
+    const val REKENING = "rekening"
+    const val HAPUS_AKUN = "hapus_akun"
+    const val SYARAT = "syarat"
+
+    /** Buka Hubungi tim dengan topik laporan dan pesan yang sudah terisi. */
+    fun laporkan(b: Barang) = "hubungi_tim?laporan=${Uri.encode("Barang: ${b.nama} (nomor ${b.id}), pemilik ${b.pemilik.nama}. Alasan: ")}"
 
     fun hubungiTim(verifikasiDitolak: Boolean = false) = "hubungi_tim?verifikasi=$verifikasiDitolak"
 }
@@ -215,6 +232,16 @@ fun RentechNavHost() {
         }
     }
 
+    // Notifikasi HP diketuk: tunggu sampai beranda terbuka (token sudah dicek), lalu buka daftar notifikasi.
+    val layar by nav.currentBackStackEntryAsState()
+    LaunchedEffect(NotifikasiHp.perluDibuka, layar) {
+        val rute = layar?.destination?.route ?: return@LaunchedEffect
+        if (NotifikasiHp.perluDibuka && Sesi.token != null && rute != Rute.SPLASH) {
+            NotifikasiHp.perluDibuka = false
+            if (rute != Rute.NOTIFIKASI) nav.navigate(Rute.NOTIFIKASI)
+        }
+    }
+
     NavHost(navController = nav, startDestination = Rute.SPLASH) {
         composable(Rute.SPLASH) {
             // Sambil animasi berjalan, cek apakah token tersimpan masih berlaku.
@@ -252,6 +279,7 @@ fun RentechNavHost() {
                 onKembali = { nav.popBackStack() },
                 onBuatAkun = { email, catatan -> nav.navigate(Rute.otp(email, catatan)) },
                 onMasuk = { nav.popBackStack(Rute.MASUK, inclusive = false) },
+                onSyarat = { nav.navigate(Rute.SYARAT) },
             )
         }
         composable(
@@ -368,8 +396,12 @@ fun RentechNavHost() {
         composable(Rute.DETAIL, arguments = listOf(navArgument("id") { type = NavType.IntType })) { entri ->
             val id = entri.arguments?.getInt("id") ?: 0
             val muat = rememberMuat(id) { RentechApi.barang(id) }
+            // Gagal memuat ulasan tidak menghalangi halaman barang.
+            val ulasan = rememberMuat(id) { RentechApi.ulasanBarang(id) }
             LayarMuat(muat, onKembali = { nav.popBackStack() }) { barang ->
                 DetailBarangScreen(
+                    ulasan = ulasan.data.orEmpty(),
+                    onLaporkan = { nav.navigate(Rute.laporkan(barang)) },
                     barang = barang,
                     onKembali = { nav.popBackStack() },
                     onPemilik = {
@@ -464,6 +496,7 @@ fun RentechNavHost() {
                     pesananTerpilih = it
                     nav.navigate(Rute.ULASAN)
                 },
+                onSewaLagi = { nav.navigate(Rute.detail(it.barang.id)) },
                 onPilihTab = { nav.bukaTabPenyewa(it) },
             )
         }
@@ -520,7 +553,7 @@ fun RentechNavHost() {
         }
         composable(Rute.UBAH_BARANG) {
             val barang = barangDiubah ?: return@composable KembaliOtomatis(nav)
-            UbahBarangScreen(barang, onKembali = { nav.popBackStack() }, onTersimpan = { nav.popBackStack() })
+            UbahBarangScreen(barang, onKembali = { nav.popBackStack() }, onTersimpan = { nav.popBackStack() }, onFotoBerubah = { barangDiubah = it })
         }
         composable(Rute.PERLINDUNGAN) {
             PerlindunganScreen(
@@ -542,7 +575,7 @@ fun RentechNavHost() {
         }
         composable(Rute.PENDAPATAN) {
             val data = rememberMuat { RentechApi.pendapatan() }
-            PendapatanScreen(data, onKembali = { nav.popBackStack() }, onHubungiTim = { nav.navigate(Rute.hubungiTim()) })
+            PendapatanScreen(data, onKembali = { nav.popBackStack() }, onRekening = { nav.navigate(Rute.REKENING) })
         }
         composable(Rute.TAMBAH_BARANG) {
             val kategori = rememberMuat { RentechApi.kategori() }
@@ -599,6 +632,7 @@ fun RentechNavHost() {
                 onTersimpan = { nav.navigate(Rute.TERSIMPAN) },
                 onVerifikasi = { nav.navigate(Rute.VERIFIKASI_IDENTITAS) },
                 onBantuan = { nav.navigate(Rute.BANTUAN) },
+                onPengaturan = { nav.navigate(Rute.PENGATURAN) },
                 onKeluar = {
                     akun = null
                     nav.navigate(Rute.MASUK) { popUpTo(0) { inclusive = true } }
@@ -606,8 +640,42 @@ fun RentechNavHost() {
                 onPilihTab = { if (peran == Peran.Pemilik) nav.bukaTabPemilik(it) else nav.bukaTabPenyewa(it) },
             )
         }
+        composable(Rute.PENGATURAN) {
+            val dataAkun = rememberMuat { RentechApi.saya().also { akun = it } }
+            PengaturanScreen(
+                akun = dataAkun,
+                onKembali = { nav.popBackStack() },
+                onUbahProfil = { nav.navigate(Rute.UBAH_PROFIL) },
+                onGantiSandi = { nav.navigate(Rute.GANTI_SANDI) },
+                onRekening = { nav.navigate(Rute.REKENING) },
+                onSyarat = { nav.navigate(Rute.SYARAT) },
+                onHapusAkun = { nav.navigate(Rute.HAPUS_AKUN) },
+            )
+        }
+        composable(Rute.UBAH_PROFIL) {
+            val a = akun ?: return@composable KembaliOtomatis(nav)
+            UbahProfilScreen(a, onKembali = { nav.popBackStack() }, onFotoBerubah = { akun = it }, onTersimpan = { akun = it; nav.popBackStack() })
+        }
+        composable(Rute.GANTI_SANDI) { GantiSandiScreen(onKembali = { nav.popBackStack() }) }
+        composable(Rute.REKENING) {
+            val dataAkun = rememberMuat { RentechApi.saya().also { akun = it } }
+            LayarMuat(dataAkun, onKembali = { nav.popBackStack() }) { a ->
+                RekeningScreen(a.rekening, onKembali = { nav.popBackStack() }, onTersimpan = { akun = it; nav.popBackStack() })
+            }
+        }
+        composable(Rute.HAPUS_AKUN) {
+            HapusAkunScreen(
+                onKembali = { nav.popBackStack() },
+                onTerhapus = {
+                    akun = null
+                    nav.navigate(Rute.MASUK) { popUpTo(0) { inclusive = true } }
+                },
+            )
+        }
+        composable(Rute.SYARAT) { SyaratScreen(onKembali = { nav.popBackStack() }) }
         composable(Rute.NOTIFIKASI) {
-            val daftar = rememberMuat { RentechApi.notifikasi() }
+
+            val daftar = rememberMuat { RentechApi.notifikasi().also { NotifikasiHp.sudahDilihat(it) } }
             NotifikasiScreen(
                 daftar = daftar,
                 onKembali = { nav.popBackStack() },
@@ -624,14 +692,18 @@ fun RentechNavHost() {
         }
         composable(
             Rute.HUBUNGI_TIM,
-            arguments = listOf(navArgument("verifikasi") { type = NavType.BoolType; defaultValue = false }),
+            arguments = listOf(
+                navArgument("verifikasi") { type = NavType.BoolType; defaultValue = false },
+                navArgument("laporan") { type = NavType.StringType; defaultValue = "" },
+            ),
         ) { entri ->
             val verifikasiDitolak = entri.arguments?.getBoolean("verifikasi") ?: false
+            val laporan = entri.arguments?.getString("laporan").orEmpty()
             HubungiTimScreen(
                 onKembali = { nav.popBackStack() },
                 onKirimUlangKtp = { nav.navigate(Rute.VERIFIKASI_IDENTITAS) },
-                topikAwal = if (verifikasiDitolak) TopikBantuan.Verifikasi else null,
-                pesanAwal = if (verifikasiDitolak) "Verifikasi identitas saya ditolak." else null,
+                topikAwal = if (verifikasiDitolak) TopikBantuan.Verifikasi else if (laporan.isNotEmpty()) TopikBantuan.Laporan else null,
+                pesanAwal = if (verifikasiDitolak) "Verifikasi identitas saya ditolak." else laporan.ifEmpty { null },
             )
         }
         composable(Rute.BANTUAN) {

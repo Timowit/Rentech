@@ -1,5 +1,26 @@
 package com.rentech.app.ui.pemilik
 
+import com.rentech.app.ui.theme.Primary
+import com.rentech.app.ui.komponen.kartu
+import com.rentech.app.ui.komponen.TombolBulat
+import com.rentech.app.ui.komponen.Ikon
+import com.rentech.app.ui.komponen.FotoKotak
+import com.rentech.app.ui.komponen.DialogKonfirmasi
+import com.rentech.app.data.urlFoto
+import com.rentech.app.data.bacaFotoUntukUnggah
+import com.rentech.app.R
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,7 +56,7 @@ import com.rentech.app.ui.theme.TextTertiary
 
 /** Ubah keterangan dan harga barang. Pesanan yang sudah ada tetap memakai harga lama. */
 @Composable
-fun UbahBarangScreen(barang: Barang, onKembali: () -> Unit, onTersimpan: () -> Unit) {
+fun UbahBarangScreen(barang: Barang, onKembali: () -> Unit, onTersimpan: () -> Unit, onFotoBerubah: (Barang) -> Unit) {
     var nama by rememberSaveable { mutableStateOf(barang.nama) }
     var harga by rememberSaveable { mutableStateOf(barang.hargaPerHari.toString()) }
     var deposit by rememberSaveable { mutableStateOf(barang.deposit.toString()) }
@@ -74,6 +95,7 @@ fun UbahBarangScreen(barang: Barang, onKembali: () -> Unit, onTersimpan: () -> U
             )
         },
     ) {
+        FotoBarangBisaDiubah(barang, onFotoBerubah)
         KolomIsian("Nama barang", nama, { nama = it }, "Contoh: Drone lipat 4K")
         KolomIsian(
             "Harga per hari (Rp)", harga, { harga = it.filter(Char::isDigit).take(9) }, "200000",
@@ -100,8 +122,58 @@ fun UbahBarangScreen(barang: Barang, onKembali: () -> Unit, onTersimpan: () -> U
     }
 }
 
+/** Foto yang sudah tayang. Tambah dan hapus langsung tersimpan, tidak menunggu tombol Simpan. */
+@Composable
+private fun FotoBarangBisaDiubah(barang: Barang, onBerubah: (Barang) -> Unit) {
+    val aksi = rememberAksi()
+    val context = LocalContext.current
+    var dihapus by remember { mutableStateOf<String?>(null) }
+    val pilih = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAKS_FOTO)) { uri ->
+        val muat = uri.take(MAKS_FOTO - barang.pathFoto.size)
+        if (muat.isNotEmpty()) aksi.jalankan({ RentechApi.tambahFotoBarang(barang.id, muat.map { bacaFotoUntukUnggah(context, it) }) }, onBerubah)
+    }
+    dihapus?.let { path ->
+        DialogKonfirmasi(
+            judul = "Hapus foto ini?",
+            isi = "Foto langsung hilang dari halaman barang.",
+            teksYa = "Hapus foto",
+            onYa = { aksi.jalankan({ RentechApi.hapusFotoBarang(barang.id, path) }, onBerubah) },
+            onTutup = { dihapus = null },
+        )
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Foto barang", style = Teks.Label, color = TextPrimary)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            barang.pathFoto.forEach { path ->
+                Box {
+                    FotoKotak(urlFoto(path), 89.dp)
+                    if (barang.pathFoto.size > 1) {
+                        TombolBulat(
+                            R.drawable.ikon_close, { if (!aksi.sibuk) dihapus = path },
+                            Modifier.align(Alignment.TopEnd).padding(5.dp), ukuran = 28.dp, ukuranIkon = 16.dp, bergaris = false,
+                        )
+                    }
+                }
+            }
+            if (barang.pathFoto.size < MAKS_FOTO) {
+                Box(
+                    Modifier.size(89.dp).kartu(radius = 13.dp).clickable(enabled = !aksi.sibuk) {
+                        pilih.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (aksi.sibuk) CircularProgressIndicator(Modifier.size(24.dp), color = Primary, strokeWidth = 2.dp)
+                    else Ikon(R.drawable.ikon_add_a_photo, Primary, ukuran = 24.dp)
+                }
+            }
+        }
+        PesanGalat(aksi.galat)
+        Text("Foto pertama jadi sampul. Maksimal $MAKS_FOTO foto.", style = Teks.Keterangan, color = TextTertiary)
+    }
+}
+
 @Preview(heightDp = 917, widthDp = 412)
 @Composable
 private fun UbahBarangPreview() {
-    RentechTheme { UbahBarangScreen(pratinjauBarang[0], {}, {}) }
+    RentechTheme { UbahBarangScreen(pratinjauBarang[0], {}, {}, {}) }
 }

@@ -109,7 +109,7 @@ fun ProfilPemilikScreen(
 }
 
 @Composable
-private fun KartuUlasan(u: Ulasan) {
+internal fun KartuUlasan(u: Ulasan) {
     Column(Modifier.fillMaxWidth().kartu().padding(21.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(u.dari, style = Teks.IsiTebal, color = TextPrimary, modifier = Modifier.weight(1f))

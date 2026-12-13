@@ -151,6 +151,31 @@ object RentechApi {
 
     suspend fun gantiPeran(peran: String): Akun = minta(HttpMethod.Patch, "akun/saya") { jsonBody(UbahSaya(peran)) }
 
+    @Serializable private data class UbahProfil(val nama: String, val noHp: String)
+    @Serializable private data class GantiSandiMasuk(val lama: String, val baru: String)
+    @Serializable private data class HapusAkunMasuk(val sandi: String)
+
+    suspend fun ubahProfil(nama: String, noHp: String): Akun =
+        minta(HttpMethod.Patch, "akun/saya") { jsonBody(UbahProfil(nama.trim(), noHp.trim())) }
+
+    suspend fun gantiFotoProfil(foto: ByteArray): Akun =
+        minta(HttpMethod.Post, "akun/saya/foto") { formulir(emptyMap(), mapOf("foto" to foto)) }
+
+    suspend fun hapusFotoProfil(): Akun = minta(HttpMethod.Delete, "akun/saya/foto")
+
+    suspend fun simpanRekening(r: Rekening): Akun = minta(HttpMethod.Put, "akun/saya/rekening") { jsonBody(r) }
+
+    /** Perangkat lain keluar dari akun; HP ini menerima token baru. */
+    suspend fun gantiSandi(lama: String, baru: String) {
+        val t: Token = minta(HttpMethod.Post, "akun/ganti-sandi") { jsonBody(GantiSandiMasuk(lama, baru)) }
+        Sesi.simpan(t.token)
+    }
+
+    suspend fun hapusAkun(sandi: String) {
+        minta<Unit>(HttpMethod.Post, "akun/hapus") { jsonBody(HapusAkunMasuk(sandi)) }
+        Sesi.hapus()
+    }
+
     suspend fun keluar() = Sesi.hapus()
 
     suspend fun kirimVerifikasi(nik: String, ktp: ByteArray, swafoto: ByteArray) {
@@ -212,6 +237,16 @@ object RentechApi {
 
     suspend fun ubahBarang(id: Int, nama: String, hargaPerHari: Long, deposit: Long, kelengkapan: String, kondisi: String, lokasi: String): Barang =
         minta(HttpMethod.Patch, "barang/$id") { jsonBody(UbahBarang(nama, hargaPerHari, deposit, kelengkapan, kondisi, lokasi)) }
+
+    suspend fun tambahFotoBarang(id: Int, foto: List<ByteArray>): Barang =
+        minta(HttpMethod.Post, "barang/$id/foto") { formulir(emptyMap(), foto.mapIndexed { i, f -> "foto$i" to f }.toMap()) }
+
+    /** [path] = salah satu isi [Barang.pathFoto]. */
+    suspend fun hapusFotoBarang(id: Int, path: String): Barang =
+        minta(HttpMethod.Delete, "barang/$id/foto") { parameter("foto", path) }
+
+    /** Ulasan dari penyewa barang ini, terbaru dulu. */
+    suspend fun ulasanBarang(id: Int): List<Ulasan> = minta(HttpMethod.Get, "barang/$id/ulasan")
 
     /** Sembunyikan barang dari pencarian, atau tampilkan lagi. */
     suspend fun aturTersedia(id: Int, tersedia: Boolean): Barang =

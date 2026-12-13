@@ -1,5 +1,9 @@
 package com.rentech.app.ui.pemilik
 
+import com.rentech.app.ui.komponen.TombolNotifikasi
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -89,12 +93,7 @@ fun BerandaPemilikScreen(
                 Image(painterResource(R.drawable.logo_rentech), contentDescription = "Rentech", Modifier.width(97.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Lencana("Mode pemilik", OnPrimaryContainer, PrimaryContainer)
-                    Box(
-                        Modifier.size(40.dp).kartu(radius = 20.dp).clickable(onClick = onNotifikasi),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Ikon(R.drawable.ikon_notifications, TextPrimary, ukuran = 20.dp)
-                    }
+                    TombolNotifikasi(onNotifikasi)
                 }
             }
 
@@ -102,11 +101,11 @@ fun BerandaPemilikScreen(
 
             KontenMuat(data) { d ->
                 Column(verticalArrangement = Arrangement.spacedBy(34.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-                        KotakAngka("${d.barang.count { it.tersedia }}", "Barang aktif", Modifier.weight(1f))
-                        KotakAngka("${d.berjalan.size}", "Sewa berjalan", Modifier.weight(1f))
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+                        KotakAngka("${d.barang.count { it.tersedia }}", "Barang aktif", Modifier.weight(1f).fillMaxHeight())
+                        KotakAngka("${d.berjalan.size}", "Sewa berjalan", Modifier.weight(1f).fillMaxHeight())
                         KotakAngka(
-                            "${d.baru.size}", "Permintaan baru", Modifier.weight(1f),
+                            "${d.baru.size}", "Permintaan baru", Modifier.weight(1f).fillMaxHeight(),
                             sorot = true, onClick = onLihatPermintaan,
                         )
                     }

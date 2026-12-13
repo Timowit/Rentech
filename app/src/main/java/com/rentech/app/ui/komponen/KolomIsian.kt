@@ -1,5 +1,10 @@
 package com.rentech.app.ui.komponen
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +38,7 @@ fun KolomIsian(
     sandi: Boolean = false,
     jenisKeyboard: KeyboardType = KeyboardType.Text,
 ) {
+    var terlihat by remember { mutableStateOf(false) }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(label, style = Teks.Label, color = TextPrimary)
         BasicTextField(
@@ -41,21 +47,24 @@ fun KolomIsian(
             singleLine = true,
             textStyle = Teks.Isi.copy(color = TextPrimary),
             cursorBrush = SolidColor(Primary),
-            visualTransformation = if (sandi) PasswordVisualTransformation() else VisualTransformation.None,
+            visualTransformation = if (sandi && !terlihat) PasswordVisualTransformation() else VisualTransformation.None,
             keyboardOptions = KeyboardOptions(
                 keyboardType = if (sandi) KeyboardType.Password else jenisKeyboard,
             ),
             decorationBox = { isi ->
-                Box(
+                Row(
                     Modifier
                         .fillMaxWidth()
                         .height(55.dp)
                         .kartu(radius = 18.dp)
                         .padding(horizontal = 18.dp),
-                    contentAlignment = Alignment.CenterStart,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (nilai.isEmpty()) Text(petunjuk, style = Teks.Isi, color = TextTertiary)
-                    isi()
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (nilai.isEmpty()) Text(petunjuk, style = Teks.Isi, color = TextTertiary)
+                        isi()
+                    }
+                    if (sandi && nilai.isNotEmpty()) TautanTeks(if (terlihat) "Tutup" else "Lihat", onClick = { terlihat = !terlihat })
                 }
             },
         )

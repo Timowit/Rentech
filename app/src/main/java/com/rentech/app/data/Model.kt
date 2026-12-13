@@ -43,6 +43,13 @@ data class Barang(
     val pemilik: Pengguna,
     /** false = disembunyikan pemiliknya dari pencarian. */
     val tersedia: Boolean = true,
+    /** true = ditutup tim Rentech: tidak tampil di pencarian walau [tersedia]. */
+    val ditutup: Boolean = false,
+    /** Sedang dipesan atau disewa orang hari ini. */
+    val dipakaiHariIni: Boolean = false,
+    /** Rata-rata bintang dari penyewa barang ini, null kalau belum ada ulasan. */
+    val rating: Double? = null,
+    val jumlahUlasan: Int = 0,
 ) {
     /** Foto utama, atau null kalau barang belum punya foto. */
     val foto: String? get() = urlFoto(pathFoto.firstOrNull())
@@ -79,6 +86,10 @@ data class Percakapan(
     val belumDibaca: Int,
 )
 
+/** Tujuan uang sewa, deposit, dan pengembalian dana. */
+@Serializable
+data class Rekening(val bank: String, val nomor: String, val atasNama: String)
+
 /** Akun yang sedang masuk (GET /akun/saya). */
 @Serializable
 data class Akun(
@@ -90,6 +101,8 @@ data class Akun(
     val peranAktif: String,
     val statusVerifikasi: String,
     val alasanDitolak: List<String> = emptyList(),
+    /** null = belum diisi. */
+    val rekening: Rekening? = null,
 ) {
     val foto: String? get() = urlFoto(pathFoto)
     val terverifikasi: Boolean get() = statusVerifikasi == "terverifikasi"

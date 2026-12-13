@@ -46,7 +46,7 @@ import com.rentech.app.ui.theme.TextPrimary
 import com.rentech.app.ui.theme.TextSecondary
 import com.rentech.app.ui.theme.TextTertiary
 
-private enum class Urutan(val label: String) { Terdekat("Terdekat"), Termurah("Termurah") }
+private enum class Urutan(val label: String) { Terdekat("Terdekat"), Termurah("Termurah"), Rating("Rating tertinggi") }
 
 @Composable
 fun HasilPencarianScreen(
@@ -59,14 +59,16 @@ fun HasilPencarianScreen(
 ) {
     var filter by remember { mutableStateOf(FilterCari()) }
     var tampilFilter by rememberSaveable { mutableStateOf(bukaFilter) }
-    var tersediaHariIni by rememberSaveable { mutableStateOf(true) }
+    var tersediaHariIni by rememberSaveable { mutableStateOf(false) }
     var urutan by rememberSaveable { mutableStateOf(Urutan.Terdekat) }
 
     val daftarSemua = semua.data.orEmpty()
-    val hasil = saringBarang(daftarSemua, kueri, filter).let { daftar ->
+    val hasil = saringBarang(daftarSemua, kueri, filter).filter { !tersediaHariIni || !it.dipakaiHariIni }.let { daftar ->
         when (urutan) {
             Urutan.Terdekat -> daftar.sortedBy { it.jarakKm }
             Urutan.Termurah -> daftar.sortedBy { it.hargaPerHari }
+            // Yang belum punya ulasan di belakang.
+            Urutan.Rating -> daftar.sortedByDescending { it.rating ?: 0.0 }
         }
     }
 
@@ -106,6 +108,7 @@ fun HasilPencarianScreen(
             Chip("Terdekat", terpilih = urutan == Urutan.Terdekat, onClick = { urutan = Urutan.Terdekat })
             Chip("Tersedia hari ini", terpilih = tersediaHariIni, onClick = { tersediaHariIni = !tersediaHariIni })
             Chip("Harga", terpilih = urutan == Urutan.Termurah, onClick = { urutan = Urutan.Termurah })
+            Chip("Rating", terpilih = urutan == Urutan.Rating, onClick = { urutan = Urutan.Rating })
         }
         Column(
             Modifier
@@ -125,7 +128,7 @@ fun HasilPencarianScreen(
                 )
                 Row(
                     Modifier.clickable {
-                        urutan = if (urutan == Urutan.Terdekat) Urutan.Termurah else Urutan.Terdekat
+                        urutan = Urutan.entries[(urutan.ordinal + 1) % Urutan.entries.size]
                     },
                     horizontalArrangement = Arrangement.spacedBy(3.dp),
                     verticalAlignment = Alignment.CenterVertically,

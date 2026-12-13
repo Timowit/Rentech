@@ -83,6 +83,7 @@ fun SewaSayaScreen(
     onKonfirmasi: (Pesanan) -> Unit,
     onChat: (Pesanan) -> Unit,
     onUlas: (Pesanan) -> Unit,
+    onSewaLagi: (Pesanan) -> Unit,
     onPilihTab: (Int) -> Unit,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -105,7 +106,7 @@ fun SewaSayaScreen(
                         aktif.forEach { KartuSewaAktif(it, onKirimBukti, onKonfirmasi, onChat, onUlas, onBerubah = pesanan::ulang) }
                     } else {
                         if (riwayat.isEmpty()) Kosong("Belum ada riwayat sewa")
-                        riwayat.forEach { KartuRiwayat(it, onUlas) }
+                        riwayat.forEach { KartuRiwayat(it, onUlas, onSewaLagi) }
                     }
                 }
             }
@@ -273,7 +274,7 @@ private fun BarisTahap(t: Tahap, langkah: Langkah, terakhir: Boolean) {
 }
 
 @Composable
-private fun KartuRiwayat(p: Pesanan, onUlas: (Pesanan) -> Unit) {
+private fun KartuRiwayat(p: Pesanan, onUlas: (Pesanan) -> Unit, onSewaLagi: (Pesanan) -> Unit) {
     Column(
         Modifier.fillMaxWidth().kartu().padding(21.dp),
         verticalArrangement = Arrangement.spacedBy(13.dp),
@@ -293,7 +294,12 @@ private fun KartuRiwayat(p: Pesanan, onUlas: (Pesanan) -> Unit) {
         if (p.status == "selesai") {
             val deposit = tahapDeposit(p)
             if (p.deposit > 0) Text("${deposit.judul} · ${deposit.keterangan}", style = Teks.Keterangan, color = TextSecondary)
-            if (!p.diulasPenyewa) Tombol("Beri ulasan", onClick = { onUlas(p) }, modifier = Modifier.fillMaxWidth(), gaya = GayaTombol.Lembut, tinggi = 44.dp)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+            if (p.status == "selesai" && !p.diulasPenyewa) {
+                Tombol("Beri ulasan", onClick = { onUlas(p) }, modifier = Modifier.weight(1f), gaya = GayaTombol.Lembut, tinggi = 44.dp)
+            }
+            Tombol("Sewa lagi", onClick = { onSewaLagi(p) }, modifier = Modifier.weight(1f), gaya = GayaTombol.Garis, tinggi = 44.dp)
         }
     }
 }
@@ -301,5 +307,5 @@ private fun KartuRiwayat(p: Pesanan, onUlas: (Pesanan) -> Unit) {
 @Preview(heightDp = 917, widthDp = 412)
 @Composable
 private fun SewaSayaPreview() {
-    RentechTheme { SewaSayaScreen(muatContoh(listOf(pratinjauPesanan)), {}, {}, {}, {}, {}) }
+    RentechTheme { SewaSayaScreen(muatContoh(listOf(pratinjauPesanan)), {}, {}, {}, {}, {}, {}) }
 }

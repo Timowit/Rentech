@@ -52,7 +52,7 @@ import com.rentech.app.ui.komponen.muatContoh
 import com.rentech.app.ui.komponen.Ikon
 import com.rentech.app.ui.komponen.NavigasiBawah
 import com.rentech.app.ui.komponen.TabPenyewa
-import com.rentech.app.ui.komponen.TombolBulat
+import com.rentech.app.ui.komponen.TombolNotifikasi
 import com.rentech.app.ui.komponen.WadahIkon
 import com.rentech.app.ui.komponen.kartu
 import com.rentech.app.ui.theme.Background
@@ -162,7 +162,7 @@ private fun BilahAtasBeranda(modifier: Modifier, onLokasi: () -> Unit, onNotifik
         Image(painterResource(R.drawable.logo_rentech), contentDescription = "Rentech")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             TombolLokasi(LokasiSaya.nama, onClick = onLokasi)
-            TombolBulat(R.drawable.ikon_notifications, onClick = onNotifikasi)
+            TombolNotifikasi(onNotifikasi)
         }
     }
 }

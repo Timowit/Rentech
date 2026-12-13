@@ -86,7 +86,7 @@ val pilihanKondisi = listOf("Baru", "Sangat baik", "Baik")
 private const val BATAS_DESKRIPSI = 500
 
 /** Sama dengan BATAS_JUMLAH_FILE di server. */
-private const val MAKS_FOTO = 6
+internal const val MAKS_FOTO = 6
 
 /** Isian "Tambah barang" yang dibawa dari langkah 1 (foto dan info) ke langkah 2 (harga). */
 @Stable

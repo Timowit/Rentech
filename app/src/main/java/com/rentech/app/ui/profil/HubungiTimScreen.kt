@@ -81,6 +81,10 @@ enum class TopikBantuan(val label: String, val balasan: String) {
         "Pengembalian deposit",
         "Deposit kembali penuh setelah barang dikembalikan dalam kondisi baik. Sebutkan pesananmu supaya kami cek statusnya.",
     ),
+    Laporan(
+        "Laporkan barang atau pengguna",
+        "Terima kasih sudah melapor. Tim kami memeriksa laporan ini. Tambahkan detail atau alasannya kalau ada.",
+    ),
     Lainnya("Lainnya", "Silakan ceritakan kendalamu, kami bantu sebisanya."),
 }
 

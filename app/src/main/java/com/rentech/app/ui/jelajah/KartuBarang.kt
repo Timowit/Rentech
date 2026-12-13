@@ -1,5 +1,6 @@
 package com.rentech.app.ui.jelajah
 
+import com.rentech.app.ui.theme.Warning
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +24,7 @@ import kotlinx.coroutines.launch
 import com.rentech.app.data.Barang
 import com.rentech.app.data.Favorit
 import com.rentech.app.data.rupiah
+import com.rentech.app.data.teksRating
 import com.rentech.app.ui.komponen.FotoUrl
 import com.rentech.app.ui.komponen.HargaPerHari
 import com.rentech.app.ui.komponen.Ikon
@@ -74,6 +76,11 @@ fun KartuBarang(barang: Barang, onClick: () -> Unit, modifier: Modifier = Modifi
                         "Terverifikasi", style = Teks.Keterangan, color = Success, maxLines = 1,
                         overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
                     )
+                    Text("·", style = Teks.Keterangan, color = TextTertiary)
+                }
+                barang.rating?.let { n ->
+                    Ikon(R.drawable.ikon_star_fill, Warning, ukuran = 14.dp)
+                    Text(teksRating(n), style = Teks.Keterangan, color = TextPrimary, maxLines = 1)
                     Text("·", style = Teks.Keterangan, color = TextTertiary)
                 }
                 Text(barang.jarak, style = Teks.Keterangan, color = TextTertiary, maxLines = 1)

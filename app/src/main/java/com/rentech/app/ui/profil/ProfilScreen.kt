@@ -75,6 +75,7 @@ fun ProfilScreen(
     onTersimpan: () -> Unit,
     onVerifikasi: () -> Unit,
     onBantuan: () -> Unit,
+    onPengaturan: () -> Unit,
     onKeluar: () -> Unit,
     onPilihTab: (Int) -> Unit,
 ) {
@@ -96,7 +97,7 @@ fun ProfilScreen(
                         verticalArrangement = Arrangement.spacedBy(13.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        AvatarUrl(a.foto, a.nama, 89.dp)
+                        AvatarUrl(a.foto, a.nama, 89.dp, Modifier.clickable(onClick = onPengaturan))
                         Text(a.nama, style = Teks.Judul, color = TextPrimary)
                         Text(a.email, style = Teks.Keterangan, color = TextSecondary)
                         LencanaVerifikasi(a.statusVerifikasi)
@@ -133,6 +134,8 @@ fun ProfilScreen(
                         BarisMenu(R.drawable.ikon_history, "Riwayat sewa", onRiwayat)
                         Pemisah()
                         BarisMenu(R.drawable.ikon_favorite, "Barang tersimpan", onTersimpan)
+                        Pemisah()
+                        BarisMenu(R.drawable.ikon_settings, "Pengaturan", onPengaturan)
                         Pemisah()
                         BarisMenu(R.drawable.ikon_help, "Bantuan", onBantuan)
                     }
@@ -189,7 +192,7 @@ private fun LencanaVerifikasi(status: String) {
 private data class Empat(@DrawableRes val ikon: Int, val warna: Color, val latar: Color, val teks: String)
 
 @Composable
-private fun BarisMenu(@DrawableRes ikon: Int, label: String, onClick: () -> Unit) {
+internal fun BarisMenu(@DrawableRes ikon: Int, label: String, onClick: () -> Unit, keterangan: String? = null) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -199,7 +202,10 @@ private fun BarisMenu(@DrawableRes ikon: Int, label: String, onClick: () -> Unit
         verticalAlignment = Alignment.CenterVertically,
     ) {
         WadahIkon(ikon, Primary, PrimaryContainer, ukuran = 40.dp, ukuranIkon = 20.dp, radius = 13.dp)
-        Text(label, style = Teks.IsiTebal, color = TextPrimary, modifier = Modifier.weight(1f))
+        Column(Modifier.weight(1f)) {
+            Text(label, style = Teks.IsiTebal, color = TextPrimary)
+            if (keterangan != null) Text(keterangan, style = Teks.Keterangan, color = TextTertiary)
+        }
         Ikon(R.drawable.ikon_chevron_right, TextTertiary, ukuran = 20.dp)
     }
 }
@@ -207,5 +213,5 @@ private fun BarisMenu(@DrawableRes ikon: Int, label: String, onClick: () -> Unit
 @Preview(heightDp = 917, widthDp = 412)
 @Composable
 private fun ProfilPreview() {
-    RentechTheme { ProfilScreen(muatContoh(pratinjauAkun), Peran.Penyewa, {}, {}, {}, {}, {}, {}, {}, {}) }
+    RentechTheme { ProfilScreen(muatContoh(pratinjauAkun), Peran.Penyewa, {}, {}, {}, {}, {}, {}, {}, {}, {}) }
 }

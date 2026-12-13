@@ -45,7 +45,7 @@ import java.time.LocalDate
 
 /** Pendapatan pemilik dari server: yang sudah diterima, yang masih ditahan, dan rincian per sewa. */
 @Composable
-fun PendapatanScreen(data: Muat<Pendapatan>, onKembali: () -> Unit, onHubungiTim: () -> Unit) {
+fun PendapatanScreen(data: Muat<Pendapatan>, onKembali: () -> Unit, onRekening: () -> Unit) {
     KerangkaLayar(bilahAtas = { BilahAtas("Pendapatan", onKembali) }, jarakIsi = 21.dp) {
         KontenMuat(data) { d ->
             Column(verticalArrangement = Arrangement.spacedBy(21.dp)) {
@@ -74,11 +74,11 @@ fun PendapatanScreen(data: Muat<Pendapatan>, onKembali: () -> Unit, onHubungiTim
                 KotakInfo(
                     R.drawable.ikon_account_balance_wallet,
                     "Biaya layanan milik Rentech dan deposit milik penyewa, kecuali dipotong untuk kerusakan. " +
-                        "Pencairan transfer ke rekeningmu diatur tim Rentech.",
+                        "Tim Rentech mentransfer bagianmu ke rekening yang kamu isi di bawah ini.",
                     warna = OnPrimaryContainer,
                     latar = PrimaryContainer,
                 )
-                TautanTeks("Atur rekening pencairan lewat Hubungi tim", onClick = onHubungiTim)
+                TautanTeks("Atur rekening pencairan", onClick = onRekening)
 
                 Text("Rincian sewa", style = Teks.Judul, color = TextPrimary)
                 if (d.rincian.isEmpty()) Kosong("Belum ada pendapatan", "Sewa yang sudah dibayar akan muncul di sini.")

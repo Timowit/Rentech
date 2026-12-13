@@ -1,5 +1,6 @@
 package com.rentech.app.ui.login
 
+import com.rentech.app.ui.komponen.TautanTeks
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -49,6 +50,7 @@ fun DaftarScreen(
     /** Akun dibuat dan kode dikirim. [catatan] untuk layar OTP. */
     onBuatAkun: (email: String, catatan: String) -> Unit,
     onMasuk: () -> Unit,
+    onSyarat: () -> Unit,
 ) {
     var nama by rememberSaveable { mutableStateOf("") }
     var hp by rememberSaveable { mutableStateOf("") }
@@ -110,11 +112,12 @@ fun DaftarScreen(
                 modifier = Modifier.weight(1f),
             )
         }
+        TautanTeks("Baca syarat dan kebijakan privasi", onClick = onSyarat)
     }
 }
 
 @Preview(heightDp = 917, widthDp = 412)
 @Composable
 private fun DaftarPreview() {
-    RentechTheme { DaftarScreen({}, { _, _ -> }, {}) }
+    RentechTheme { DaftarScreen({}, { _, _ -> }, {}, {}) }
 }

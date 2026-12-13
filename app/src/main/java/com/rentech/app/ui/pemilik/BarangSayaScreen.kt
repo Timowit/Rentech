@@ -1,5 +1,7 @@
 package com.rentech.app.ui.pemilik
 
+import com.rentech.app.ui.theme.ErrorContainer
+import com.rentech.app.ui.theme.Error
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -75,7 +77,8 @@ private fun KartuKelola(b: Barang, onUbah: () -> Unit, onBerubah: () -> Unit) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(b.nama, style = Teks.IsiTebal, color = TextPrimary)
                 Text("${rupiah(b.hargaPerHari)}/hari · deposit ${rupiah(b.deposit)}", style = Teks.Keterangan, color = TextSecondary)
-                if (b.tersedia) Lencana("Tampil di pencarian", Success, SuccessContainer)
+                if (b.ditutup) Lencana("Ditutup tim Rentech", Error, ErrorContainer)
+                else if (b.tersedia) Lencana("Tampil di pencarian", Success, SuccessContainer)
                 else Lencana("Disembunyikan", TextSecondary, SurfaceVariant)
             }
         }

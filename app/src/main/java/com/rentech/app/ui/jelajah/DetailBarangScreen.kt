@@ -1,5 +1,13 @@
 package com.rentech.app.ui.jelajah
 
+import com.rentech.app.ui.theme.WarningContainer
+import com.rentech.app.ui.theme.Warning
+import com.rentech.app.ui.komponen.TautanTeks
+import com.rentech.app.data.Ulasan
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.platform.LocalContext
+import android.content.Intent
+import android.content.Context
 import com.rentech.app.ui.theme.SurfaceVariant
 import com.rentech.app.ui.komponen.PetaOsm
 import androidx.annotation.DrawableRes
@@ -38,6 +46,7 @@ import com.rentech.app.data.Barang
 import com.rentech.app.data.Favorit
 import com.rentech.app.data.pratinjauBarang
 import com.rentech.app.data.rupiah
+import com.rentech.app.data.teksRating
 import com.rentech.app.ui.komponen.BilahAksi
 import com.rentech.app.ui.komponen.HargaPerHari
 import com.rentech.app.ui.komponen.Ikon
@@ -70,7 +79,10 @@ fun DetailBarangScreen(
     onPemilik: () -> Unit,
     onPerlindungan: () -> Unit,
     onSewa: () -> Unit,
+    onLaporkan: () -> Unit,
+    ulasan: List<Ulasan> = emptyList(),
 ) {
+    val context = LocalContext.current
     val disimpan = barang.id in Favorit.id
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().background(Background)) {
@@ -84,9 +96,11 @@ fun DetailBarangScreen(
                         .fillMaxWidth()
                         .statusBarsPadding()
                         .padding(21.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     TombolBulat(R.drawable.ikon_arrow_back, onKembali, ukuranIkon = 22.dp, bergaris = false)
+                    Spacer(Modifier.weight(1f))
+                    TombolBulat(R.drawable.ikon_share, { bagikan(context, barang) }, ukuranIkon = 22.dp, bergaris = false)
                     TombolBulat(
                         R.drawable.ikon_favorite,
                         onClick = { scope.launch { Favorit.ganti(barang.id) } },
@@ -114,10 +128,18 @@ fun DetailBarangScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Lencana(barang.kategori, OnPrimaryContainer, PrimaryContainer)
-                        Lencana("Tersedia", Success, SuccessContainer)
+                        if (barang.dipakaiHariIni) Lencana("Sedang disewa", Warning, WarningContainer)
+                        else Lencana("Tersedia", Success, SuccessContainer)
                         Lencana("Kondisi ${barang.kondisi.lowercase()}", TextSecondary, SurfaceVariant)
                     }
                     Text(barang.nama, style = Teks.Judul, color = TextPrimary)
+                    barang.rating?.let { n ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Ikon(R.drawable.ikon_star_fill, Warning, ukuran = 16.dp)
+                            Text("${teksRating(n)} · ${barang.jumlahUlasan} ulasan", style = Teks.IsiTebal, color = TextPrimary)
+                        }
+                    }
+                    if (barang.dipakaiHariIni) Text("Hari ini sedang dipakai orang lain. Tanggal lain masih bisa kamu pilih.", style = Teks.Keterangan, color = TextSecondary)
                     Text(barang.kelengkapan, style = Teks.Isi, color = TextSecondary)
                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                         Ikon(R.drawable.ikon_location_on, TextTertiary, ukuran = 16.dp)
@@ -208,6 +230,12 @@ fun DetailBarangScreen(
                         "Penyewa dan pemilik saling menilai setelah sewa selesai.",
                     )
                 }
+
+                if (ulasan.isNotEmpty()) {
+                    Text("Ulasan penyewa", style = Teks.JudulBilah, color = TextPrimary)
+                    ulasan.take(5).forEach { KartuUlasan(it) }
+                }
+                TautanTeks("Laporkan barang ini", onClick = onLaporkan)
             }
         }
         BilahAksi {
@@ -220,6 +248,13 @@ fun DetailBarangScreen(
             }
         }
     }
+}
+
+/** Buka pilihan aplikasi untuk mengirim info barang, misalnya WhatsApp. */
+private fun bagikan(context: Context, b: Barang) {
+    val kirim = Intent(Intent.ACTION_SEND).setType("text/plain")
+        .putExtra(Intent.EXTRA_TEXT, "${b.nama} disewakan ${rupiah(b.hargaPerHari)} per hari di ${b.lokasi}. Cari \"${b.nama}\" di aplikasi Rentech.")
+    context.startActivity(Intent.createChooser(kirim, "Bagikan barang"))
 }
 
 @Composable
@@ -236,5 +271,5 @@ private fun BarisPerlindungan(@DrawableRes ikon: Int, judul: String, isi: String
 @Preview(heightDp = 1189, widthDp = 412)
 @Composable
 private fun DetailPreview() {
-    RentechTheme { DetailBarangScreen(pratinjauBarang.first(), {}, {}, {}, {}) }
+    RentechTheme { DetailBarangScreen(pratinjauBarang.first(), {}, {}, {}, {}, {}) }
 }

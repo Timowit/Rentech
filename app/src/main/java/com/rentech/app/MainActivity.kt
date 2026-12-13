@@ -1,5 +1,8 @@
 package com.rentech.app
 
+import com.rentech.app.notifikasi.NotifikasiHp
+import com.rentech.app.data.PengaturanNotifikasi
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -19,12 +22,21 @@ class MainActivity : ComponentActivity() {
             Sesi.pasang(this@MainActivity)
             LokasiSaya.pasang(this@MainActivity)
             Favorit.pasang(this@MainActivity)
+            PengaturanNotifikasi.pasang(this@MainActivity)
         }
+        NotifikasiHp.jadwalkan(this)
+        NotifikasiHp.terimaIntent(intent)
         enableEdgeToEdge()
         setContent {
             RentechTheme {
                 RentechNavHost()
             }
         }
+    }
+
+    /** Notifikasi diketuk saat aplikasi sudah terbuka (launchMode singleTop). */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        NotifikasiHp.terimaIntent(intent)
     }
 }

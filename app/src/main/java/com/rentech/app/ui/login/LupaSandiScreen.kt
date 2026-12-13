@@ -152,7 +152,7 @@ fun AturUlangSandiScreen(
 }
 
 @Composable
-private fun SyaratSandi(teks: String, terpenuhi: Boolean) {
+internal fun SyaratSandi(teks: String, terpenuhi: Boolean) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Ikon(
             if (terpenuhi) R.drawable.ikon_check_circle_fill else R.drawable.ikon_check_circle,
