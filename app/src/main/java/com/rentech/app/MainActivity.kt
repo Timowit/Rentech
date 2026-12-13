@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.rentech.app.data.Favorit
 import com.rentech.app.data.LokasiSaya
 import com.rentech.app.data.Sesi
 import com.rentech.app.navigasi.RentechNavHost
@@ -17,6 +18,7 @@ class MainActivity : ComponentActivity() {
         runBlocking {
             Sesi.pasang(this@MainActivity)
             LokasiSaya.pasang(this@MainActivity)
+            Favorit.pasang(this@MainActivity)
         }
         enableEdgeToEdge()
         setContent {

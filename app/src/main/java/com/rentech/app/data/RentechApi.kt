@@ -201,6 +201,22 @@ object RentechApi {
         )
     }
 
+    /** Semua barang saya, termasuk yang disembunyikan. */
+    suspend fun barangSaya(): List<Barang> = minta(HttpMethod.Get, "barang-saya")
+
+    @Serializable
+    private data class UbahBarang(
+        val nama: String, val hargaPerHari: Long, val deposit: Long, val kelengkapan: String, val kondisi: String, val lokasi: String,
+    )
+    @Serializable private data class UbahTersedia(val tersedia: Boolean)
+
+    suspend fun ubahBarang(id: Int, nama: String, hargaPerHari: Long, deposit: Long, kelengkapan: String, kondisi: String, lokasi: String): Barang =
+        minta(HttpMethod.Patch, "barang/$id") { jsonBody(UbahBarang(nama, hargaPerHari, deposit, kelengkapan, kondisi, lokasi)) }
+
+    /** Sembunyikan barang dari pencarian, atau tampilkan lagi. */
+    suspend fun aturTersedia(id: Int, tersedia: Boolean): Barang =
+        minta(HttpMethod.Patch, "barang/$id") { jsonBody(UbahTersedia(tersedia)) }
+
     // ---------- Pesanan ----------
 
     @Serializable
@@ -222,6 +238,9 @@ object RentechApi {
     suspend fun terimaPesanan(id: Int): Pesanan = minta(HttpMethod.Post, "pesanan/$id/terima")
 
     suspend fun tolakPesanan(id: Int): Pesanan = minta(HttpMethod.Post, "pesanan/$id/tolak")
+
+    /** Penyewa membatalkan sebelum barang diterima dan sebelum bukti transfer dikirim. */
+    suspend fun batalkanPesanan(id: Int): Pesanan = minta(HttpMethod.Post, "pesanan/$id/batal")
 
     suspend fun kirimBukti(pesananId: Int, foto: ByteArray): Pesanan =
         minta(HttpMethod.Post, "pesanan/$pesananId/bukti") { formulir(emptyMap(), mapOf("bukti" to foto)) }
@@ -256,6 +275,9 @@ object RentechApi {
     // ---------- Chat dengan pemilik ----------
 
     @Serializable private data class TeksMasuk(val teks: String, val lat: Double? = null, val lon: Double? = null)
+
+    /** Semua percakapan saya, terbaru dulu. */
+    suspend fun daftarPercakapan(): List<Percakapan> = minta(HttpMethod.Get, "percakapan")
 
     /** Pesan setelah id [setelah]. Pemilik wajib mengisi [dengan] (id penyewa); penyewa tidak perlu. */
     suspend fun percakapan(barangId: Int, dengan: Int? = null, setelah: Int = 0): List<Pesan> =

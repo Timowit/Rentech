@@ -235,7 +235,7 @@ fun AvatarUrl(foto: Any?, nama: String, ukuran: Dp, modifier: Modifier = Modifie
         modifier.size(ukuran).clip(CircleShape).background(PrimaryContainer),
         contentAlignment = Alignment.Center,
     ) {
-        Text(nama.trim().take(1).uppercase(), style = Teks.IsiTebal, color = OnPrimaryContainer)
+        Text(nama.trim().take(1).uppercase(), style = if (ukuran >= 66.dp) Teks.Display else Teks.IsiTebal, color = OnPrimaryContainer)
         if (foto != null) {
             AsyncImage(model = foto, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }

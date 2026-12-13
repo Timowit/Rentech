@@ -60,7 +60,7 @@ import com.rentech.app.ui.theme.Warning
 import com.rentech.app.ui.theme.WarningContainer
 
 /** Layar yang dibuka saat notifikasi diketuk. */
-enum class TujuanNotifikasi { SewaSaya, Chat, Ulasan, Tidak }
+enum class TujuanNotifikasi { SewaSaya, Permintaan, Chat, Ulasan, Tidak }
 
 private enum class Jenis(@DrawableRes val ikon: Int, val warna: Color, val latar: Color) {
     Diterima(R.drawable.ikon_check_circle_fill, Success, SuccessContainer),
@@ -77,6 +77,7 @@ private fun jenis(n: Notifikasi) = Jenis.entries.firstOrNull { it.name.equals(n.
 
 private fun tujuan(n: Notifikasi) = when (n.tujuan) {
     "sewa_saya" -> TujuanNotifikasi.SewaSaya
+    "permintaan" -> TujuanNotifikasi.Permintaan
     "chat" -> TujuanNotifikasi.Chat
     "ulasan" -> TujuanNotifikasi.Ulasan
     else -> TujuanNotifikasi.Tidak

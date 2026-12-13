@@ -62,6 +62,7 @@ fun PermintaanScreen(
     data: Muat<DataPemilik>,
     onChat: (Pesanan) -> Unit,
     onBarangKembali: (Pesanan) -> Unit,
+    onUlas: (Pesanan) -> Unit,
     onPilihTab: (Int) -> Unit,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -100,7 +101,10 @@ fun PermintaanScreen(
                         )
                     }
                     daftar.forEach { p ->
-                        KartuPermintaan(p, onBerubah = data::ulang, onChat = { onChat(p) }, onBarangKembali = { onBarangKembali(p) })
+                        KartuPermintaan(
+                            p, onBerubah = data::ulang, onChat = { onChat(p) },
+                            onBarangKembali = { onBarangKembali(p) }, onUlas = { onUlas(p) },
+                        )
                     }
                 }
             }
@@ -110,7 +114,7 @@ fun PermintaanScreen(
 }
 
 @Composable
-private fun KartuPermintaan(p: Pesanan, onBerubah: () -> Unit, onChat: () -> Unit, onBarangKembali: () -> Unit) {
+private fun KartuPermintaan(p: Pesanan, onBerubah: () -> Unit, onChat: () -> Unit, onBarangKembali: () -> Unit, onUlas: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -118,11 +122,11 @@ private fun KartuPermintaan(p: Pesanan, onBerubah: () -> Unit, onChat: () -> Uni
             .padding(21.dp),
         verticalArrangement = Arrangement.spacedBy(13.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            BarisPenyewa(p.penyewa, 32.dp, Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            BarisPenyewa(p.penyewa, 32.dp, Modifier.weight(1f), p.ratingPenyewa)
             when (p.status) {
                 "menunggu_pemilik" -> Lencana("Baru", OnPrimaryContainer, PrimaryContainer)
-                "diterima_pemilik" -> Lencana("Menunggu serah terima", Warning, WarningContainer)
+                "diterima_pemilik" -> Lencana("Serah terima", Warning, WarningContainer)
                 "berjalan" -> Lencana("Berjalan", OnPrimaryContainer, PrimaryContainer)
                 "sengketa" -> Lencana("Diperiksa tim", Warning, WarningContainer)
                 "selesai" -> Lencana("Selesai", Success, SuccessContainer)
@@ -164,6 +168,9 @@ private fun KartuPermintaan(p: Pesanan, onBerubah: () -> Unit, onChat: () -> Uni
                 Tombol("Chat", onClick = onChat, gaya = GayaTombol.Garis, tinggi = 44.dp)
                 Tombol("Barang sudah kembali", onClick = onBarangKembali, tinggi = 44.dp, modifier = Modifier.weight(1f))
             }
+            "selesai" -> if (!p.diulasPemilik) {
+                Tombol("Ulas penyewa", onClick = onUlas, gaya = GayaTombol.Lembut, tinggi = 44.dp, modifier = Modifier.fillMaxWidth())
+            }
             "diterima_pemilik", "sengketa" ->
                 Tombol("Chat penyewa", onClick = onChat, gaya = GayaTombol.Lembut, tinggi = 44.dp, modifier = Modifier.fillMaxWidth())
         }
@@ -173,5 +180,5 @@ private fun KartuPermintaan(p: Pesanan, onBerubah: () -> Unit, onChat: () -> Uni
 @Preview(heightDp = 917, widthDp = 412)
 @Composable
 private fun PermintaanPreview() {
-    RentechTheme { PermintaanScreen(muatContoh(DataPemilik(pratinjauBarang, listOf(pratinjauPesanan))), {}, {}, {}) }
+    RentechTheme { PermintaanScreen(muatContoh(DataPemilik(pratinjauBarang, listOf(pratinjauPesanan))), {}, {}, {}, {}) }
 }

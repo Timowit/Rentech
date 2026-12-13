@@ -15,6 +15,10 @@ import androidx.compose.ui.unit.dp
 import com.rentech.app.R
 import com.rentech.app.data.Barang
 import com.rentech.app.data.ProfilPemilik
+import com.rentech.app.data.Ulasan
+import com.rentech.app.data.teksRating
+import com.rentech.app.ui.sewa.tanggalPendek
+import java.time.LocalDate
 import com.rentech.app.data.pratinjauBarang
 import com.rentech.app.data.pratinjauPemilik
 import com.rentech.app.ui.komponen.AvatarUrl
@@ -52,7 +56,7 @@ fun ProfilPemilikScreen(
             Tombol("Kirim pesan ke pemilik", onClick = onKirimPesan, modifier = Modifier.fillMaxWidth(), gaya = GayaTombol.Garis)
         },
     ) {
-        KontenMuat(profil) { (pemilik, barang) ->
+        KontenMuat(profil) { (pemilik, barang, rating, ulasan) ->
             Column(verticalArrangement = Arrangement.spacedBy(21.dp)) {
                 Column(
                     Modifier.fillMaxWidth().kartu().padding(21.dp),
@@ -62,6 +66,12 @@ fun ProfilPemilikScreen(
                     AvatarUrl(pemilik.foto, pemilik.nama, 89.dp)
                     Text(pemilik.nama, style = Teks.Judul, color = TextPrimary)
                     if (pemilik.terverifikasi) Lencana("Identitas terverifikasi", Success, SuccessContainer)
+                    if (rating != null) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Ikon(R.drawable.ikon_star_fill, Warning, ukuran = 16.dp)
+                            Text("${teksRating(rating)} · ${ulasan.size} ulasan", style = Teks.IsiTebal, color = TextPrimary)
+                        }
+                    }
                     barang.firstOrNull()?.lokasi?.takeIf { it.isNotBlank() }?.let { lokasi ->
                         Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                             Ikon(R.drawable.ikon_location_on, TextTertiary, ukuran = 16.dp)
@@ -89,8 +99,24 @@ fun ProfilPemilikScreen(
                         if (baris.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
+
+                Text("Ulasan penyewa", style = Teks.Judul, color = TextPrimary)
+                if (ulasan.isEmpty()) Text("Belum ada ulasan.", style = Teks.Isi, color = TextSecondary)
+                ulasan.forEach { KartuUlasan(it) }
             }
         }
+    }
+}
+
+@Composable
+private fun KartuUlasan(u: Ulasan) {
+    Column(Modifier.fillMaxWidth().kartu().padding(21.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(u.dari, style = Teks.IsiTebal, color = TextPrimary, modifier = Modifier.weight(1f))
+            repeat(u.bintang) { Ikon(R.drawable.ikon_star_fill, Warning, ukuran = 16.dp) }
+        }
+        if (u.isi.isNotBlank()) Text(u.isi, style = Teks.Isi, color = TextSecondary)
+        Text("${u.barang} · ${tanggalPendek(LocalDate.parse(u.tanggal))}", style = Teks.Keterangan, color = TextTertiary)
     }
 }
 

@@ -71,6 +71,8 @@ fun ProfilScreen(
     peran: Peran,
     onGantiPeran: (Akun) -> Unit,
     onRiwayat: () -> Unit,
+    onPesan: () -> Unit,
+    onTersimpan: () -> Unit,
     onVerifikasi: () -> Unit,
     onBantuan: () -> Unit,
     onKeluar: () -> Unit,
@@ -126,7 +128,11 @@ fun ProfilScreen(
                             BarisMenu(R.drawable.ikon_badge, "Verifikasi identitas", onVerifikasi)
                             Pemisah()
                         }
+                        BarisMenu(R.drawable.ikon_chat, "Pesan", onPesan)
+                        Pemisah()
                         BarisMenu(R.drawable.ikon_history, "Riwayat sewa", onRiwayat)
+                        Pemisah()
+                        BarisMenu(R.drawable.ikon_favorite, "Barang tersimpan", onTersimpan)
                         Pemisah()
                         BarisMenu(R.drawable.ikon_help, "Bantuan", onBantuan)
                     }
@@ -201,5 +207,5 @@ private fun BarisMenu(@DrawableRes ikon: Int, label: String, onClick: () -> Unit
 @Preview(heightDp = 917, widthDp = 412)
 @Composable
 private fun ProfilPreview() {
-    RentechTheme { ProfilScreen(muatContoh(pratinjauAkun), Peran.Penyewa, {}, {}, {}, {}, {}, {}) }
+    RentechTheme { ProfilScreen(muatContoh(pratinjauAkun), Peran.Penyewa, {}, {}, {}, {}, {}, {}, {}, {}) }
 }

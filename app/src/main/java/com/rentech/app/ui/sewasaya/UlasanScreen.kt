@@ -54,16 +54,17 @@ import com.rentech.app.ui.theme.Warning
 
 private val labelNilai = listOf("Buruk", "Kurang", "Cukup", "Baik", "Sangat baik")
 private val sorotan = listOf("Sesuai foto", "Serah terima lancar", "Pemilik responsif", "Barang bersih", "Tepat waktu")
+private val sorotanPenyewa = listOf("Barang dijaga baik", "Tepat waktu", "Komunikasi lancar", "Serah terima lancar")
 
 @Composable
-fun UlasanScreen(pesanan: Pesanan, onKembali: () -> Unit, onTerkirim: () -> Unit) {
+fun UlasanScreen(pesanan: Pesanan, onKembali: () -> Unit, onTerkirim: () -> Unit, untukPenyewa: Boolean = false) {
     var nilai by rememberSaveable { mutableIntStateOf(0) }
     val dipilih = remember { mutableStateListOf<String>() }
     var cerita by rememberSaveable { mutableStateOf("") }
     val aksi = rememberAksi()
 
     KerangkaSewa(
-        judul = "Beri ulasan",
+        judul = if (untukPenyewa) "Ulas penyewa" else "Beri ulasan",
         onKembali = onKembali,
         aksi = {
             PesanGalat(aksi.galat)
@@ -88,7 +89,7 @@ fun UlasanScreen(pesanan: Pesanan, onKembali: () -> Unit, onTerkirim: () -> Unit
             verticalArrangement = Arrangement.spacedBy(13.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("Bagaimana pengalamanmu?", style = Teks.JudulBilah, color = TextPrimary)
+            Text(if (untukPenyewa) "Bagaimana ${pesanan.penyewa.nama}?" else "Bagaimana pengalamanmu?", style = Teks.JudulBilah, color = TextPrimary)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 (1..5).forEach { i ->
                     Ikon(
@@ -105,7 +106,7 @@ fun UlasanScreen(pesanan: Pesanan, onKembali: () -> Unit, onTerkirim: () -> Unit
         Column(verticalArrangement = Arrangement.spacedBy(13.dp)) {
             Text("Apa yang menonjol?", style = Teks.Label, color = TextPrimary)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                sorotan.forEach { s ->
+                (if (untukPenyewa) sorotanPenyewa else sorotan).forEach { s ->
                     Chip(
                         s,
                         terpilih = s in dipilih,
@@ -131,7 +132,7 @@ fun UlasanScreen(pesanan: Pesanan, onKembali: () -> Unit, onTerkirim: () -> Unit
                             .padding(horizontal = 18.dp, vertical = 16.dp),
                     ) {
                         if (cerita.isEmpty()) {
-                            Text("Kondisi barang, proses serah terima, dan pemilik.", style = Teks.Isi, color = TextTertiary)
+                            Text(if (untukPenyewa) "Cara penyewa menjaga barang dan berkomunikasi." else "Kondisi barang, proses serah terima, dan pemilik.", style = Teks.Isi, color = TextTertiary)
                         }
                         kolom()
                     }

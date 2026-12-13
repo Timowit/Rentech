@@ -54,6 +54,7 @@ import com.rentech.app.ui.theme.PrimaryContainer
 import com.rentech.app.ui.theme.RentechTheme
 import com.rentech.app.ui.theme.Success
 import com.rentech.app.ui.theme.SuccessContainer
+import com.rentech.app.ui.theme.SurfaceVariant
 import com.rentech.app.ui.theme.Teks
 import com.rentech.app.ui.theme.TextPrimary
 import com.rentech.app.ui.theme.TextSecondary
@@ -102,7 +103,7 @@ fun BerandaPemilikScreen(
             KontenMuat(data) { d ->
                 Column(verticalArrangement = Arrangement.spacedBy(34.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-                        KotakAngka("${d.barang.size}", "Barang aktif", Modifier.weight(1f))
+                        KotakAngka("${d.barang.count { it.tersedia }}", "Barang aktif", Modifier.weight(1f))
                         KotakAngka("${d.berjalan.size}", "Sewa berjalan", Modifier.weight(1f))
                         KotakAngka(
                             "${d.baru.size}", "Permintaan baru", Modifier.weight(1f),
@@ -183,7 +184,7 @@ private fun KartuPerluDibalas(p: Pesanan, onBerubah: () -> Unit) {
     ) {
         RingkasBarang(p.barang.foto, p.barang.nama, rentangSingkat(p))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BarisPenyewa(p.penyewa, 28.dp, Modifier.weight(1f))
+            BarisPenyewa(p.penyewa, 28.dp, Modifier.weight(1f), p.ratingPenyewa)
             Text(rupiah(p.biayaSewa), style = Teks.IsiTebal, color = TextPrimary)
         }
         TombolKeputusan(p, onBerubah)
@@ -204,8 +205,15 @@ private fun KartuBarangSaya(b: Barang, sewa: Pesanan?) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(b.nama, style = Teks.IsiTebal, color = TextPrimary)
             Text("${rupiah(b.hargaPerHari)}/hari", style = Teks.Keterangan, color = TextSecondary)
-            if (sewa != null) Lencana("Disewa sampai ${tanggalPendek(sewa.tanggalSelesai)}", Warning, WarningContainer)
-            else Lencana("Tersedia", Success, SuccessContainer)
+            if (sewa != null) {
+                val teks = if (sewa.status == "diterima_pemilik") "Dipesan mulai ${tanggalPendek(sewa.tanggalMulai)}"
+                else "Disewa sampai ${tanggalPendek(sewa.tanggalSelesai)}"
+                Lencana(teks, Warning, WarningContainer)
+            } else if (!b.tersedia) {
+                Lencana("Disembunyikan", TextSecondary, SurfaceVariant)
+            } else {
+                Lencana("Tersedia", Success, SuccessContainer)
+            }
         }
     }
 }

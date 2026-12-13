@@ -19,6 +19,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -30,6 +32,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.rentech.app.R
 import com.rentech.app.data.Pesanan
+import com.rentech.app.data.RentechApi
+import com.rentech.app.ui.komponen.DialogKonfirmasi
+import com.rentech.app.ui.komponen.PesanGalat
+import com.rentech.app.ui.komponen.rememberAksi
 import com.rentech.app.data.pratinjauPesanan
 import com.rentech.app.data.rupiah
 import com.rentech.app.ui.komponen.FotoKotak
@@ -96,7 +102,7 @@ fun SewaSayaScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(21.dp)) {
                     if (tab == 0) {
                         if (aktif.isEmpty()) Kosong("Belum ada sewa aktif", "Pesanan yang sedang berjalan akan muncul di sini.")
-                        aktif.forEach { KartuSewaAktif(it, onKirimBukti, onKonfirmasi, onChat, onUlas) }
+                        aktif.forEach { KartuSewaAktif(it, onKirimBukti, onKonfirmasi, onChat, onUlas, onBerubah = pesanan::ulang) }
                     } else {
                         if (riwayat.isEmpty()) Kosong("Belum ada riwayat sewa")
                         riwayat.forEach { KartuRiwayat(it, onUlas) }
@@ -146,6 +152,7 @@ private fun KartuSewaAktif(
     onKonfirmasi: (Pesanan) -> Unit,
     onChat: (Pesanan) -> Unit,
     onUlas: (Pesanan) -> Unit,
+    onBerubah: () -> Unit,
 ) {
     val tahap = tahapan(p)
     val sekarang = tahap.indexOfFirst { !it.selesai }
@@ -185,13 +192,40 @@ private fun KartuSewaAktif(
                     Tombol("Bukti sedang diperiksa", onClick = {}, modifier = Modifier.weight(1f), aktif = false)
                 p.status == "diterima_pemilik" ->
                     Tombol("Konfirmasi diterima", onClick = { onKonfirmasi(p) }, modifier = Modifier.weight(1f))
+                p.status in setOf("berjalan", "sengketa") && p.diulasPenyewa ->
+                    Tombol("Ulasan terkirim", onClick = {}, modifier = Modifier.weight(1f), aktif = false)
                 p.status in setOf("berjalan", "sengketa") ->
                     Tombol("Beri ulasan", onClick = { onUlas(p) }, modifier = Modifier.weight(1f), gaya = GayaTombol.Lembut)
                 else ->
                     Tombol("Menunggu pemilik", onClick = {}, modifier = Modifier.weight(1f), aktif = false)
             }
         }
+        if (p.bisaDibatalkan) TombolBatal(p, onBerubah)
     }
+}
+
+@Composable
+private fun TombolBatal(p: Pesanan, onBerubah: () -> Unit) {
+    val aksi = rememberAksi()
+    var tanya by remember { mutableStateOf(false) }
+    if (tanya) {
+        DialogKonfirmasi(
+            judul = "Batalkan pesanan?",
+            isi = "Pesanan ${p.barang.nama} dibatalkan dan tanggalnya bisa dipesan orang lain.",
+            teksYa = "Batalkan pesanan",
+            onYa = { aksi.jalankan({ RentechApi.batalkanPesanan(p.id) }) { onBerubah() } },
+            onTutup = { tanya = false },
+        )
+    }
+    PesanGalat(aksi.galat)
+    Tombol(
+        if (aksi.sibuk) "Membatalkan…" else "Batalkan pesanan",
+        onClick = { tanya = true },
+        gaya = GayaTombol.Garis,
+        tinggi = 44.dp,
+        aktif = !aksi.sibuk,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable
@@ -259,7 +293,7 @@ private fun KartuRiwayat(p: Pesanan, onUlas: (Pesanan) -> Unit) {
         if (p.status == "selesai") {
             val deposit = tahapDeposit(p)
             if (p.deposit > 0) Text("${deposit.judul} · ${deposit.keterangan}", style = Teks.Keterangan, color = TextSecondary)
-            Tombol("Beri ulasan", onClick = { onUlas(p) }, modifier = Modifier.fillMaxWidth(), gaya = GayaTombol.Lembut, tinggi = 44.dp)
+            if (!p.diulasPenyewa) Tombol("Beri ulasan", onClick = { onUlas(p) }, modifier = Modifier.fillMaxWidth(), gaya = GayaTombol.Lembut, tinggi = 44.dp)
         }
     }
 }

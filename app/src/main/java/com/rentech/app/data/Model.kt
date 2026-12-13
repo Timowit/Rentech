@@ -41,9 +41,13 @@ data class Barang(
     val lat: Double = 0.0,
     val lon: Double = 0.0,
     val pemilik: Pengguna,
+    /** false = disembunyikan pemiliknya dari pencarian. */
+    val tersedia: Boolean = true,
 ) {
     /** Foto utama, atau null kalau barang belum punya foto. */
     val foto: String? get() = urlFoto(pathFoto.firstOrNull())
+
+    val semuaFoto: List<String> get() = pathFoto.mapNotNull(::urlFoto)
 
     /** Jarak dari [LokasiSaya] dalam km. Ikut berubah saat pengguna mengganti lokasi. */
     val jarakKm: Double get() = LokasiSaya.jarakKe(lat, lon)
@@ -53,7 +57,27 @@ data class Barang(
 }
 
 @Serializable
-data class ProfilPemilik(val pemilik: Pengguna, val barang: List<Barang>)
+data class ProfilPemilik(
+    val pemilik: Pengguna,
+    val barang: List<Barang>,
+    /** Rata-rata bintang dari penyewa, null kalau belum ada ulasan. */
+    val rating: Double? = null,
+    val ulasan: List<Ulasan> = emptyList(),
+)
+
+@Serializable
+data class Ulasan(val dari: String, val bintang: Int, val isi: String, val tanggal: String, val barang: String)
+
+/** Satu baris di daftar chat (GET /percakapan). */
+@Serializable
+data class Percakapan(
+    val barang: Barang,
+    val lawan: Pengguna,
+    val pesanTerakhir: String,
+    val waktu: String,
+    val keluar: Boolean,
+    val belumDibaca: Int,
+)
 
 /** Akun yang sedang masuk (GET /akun/saya). */
 @Serializable
@@ -98,6 +122,10 @@ data class Pesanan(
     /** Usulan pemilik saat sengketa, atau potongan final setelah diputuskan tim Rentech. */
     val potonganDeposit: Long = 0,
     val laporanKerusakan: String? = null,
+    val diulasPenyewa: Boolean = false,
+    val diulasPemilik: Boolean = false,
+    /** Rata-rata bintang penyewa dari para pemilik, null kalau belum ada. */
+    val ratingPenyewa: Double? = null,
 ) {
     val tanggalMulai: LocalDate get() = LocalDate.parse(mulai)
     val tanggalSelesai: LocalDate get() = LocalDate.parse(selesai)
@@ -105,6 +133,9 @@ data class Pesanan(
 
     /** Masih berjalan: belum ditolak, dibatalkan, atau selesai. Sengketa masih menunggu keputusan tim. */
     val aktif: Boolean get() = status in setOf("menunggu_pemilik", "diterima_pemilik", "berjalan", "sengketa")
+
+    /** Sama dengan syarat di server: barang belum diterima dan bukti transfer belum dikirim. */
+    val bisaDibatalkan: Boolean get() = status in setOf("menunggu_pemilik", "diterima_pemilik") && statusDana in setOf("belum", "tunai")
 }
 
 @Serializable
@@ -151,6 +182,9 @@ data class BarisPendapatan(
     val status: String,
     val keterangan: String,
 )
+
+/** 4.5 → "4,5". */
+fun teksRating(nilai: Double): String = String.format(Locale("id", "ID"), "%.1f", nilai)
 
 /** 350000 → "Rp350.000". */
 fun rupiah(nilai: Long): String = "Rp" + String.format(Locale.US, "%,d", nilai).replace(',', '.')

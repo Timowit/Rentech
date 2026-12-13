@@ -13,6 +13,11 @@ import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import androidx.navigation.compose.rememberNavController
 import com.rentech.app.ui.chat.ChatPemilikScreen
+import com.rentech.app.ui.chat.DaftarChatScreen
+import com.rentech.app.ui.jelajah.BarangTersimpanScreen
+import com.rentech.app.ui.pemilik.BarangSayaScreen
+import com.rentech.app.ui.pemilik.UbahBarangScreen
+import com.rentech.app.data.GagalApi
 import com.rentech.app.ui.login.AturUlangSandiScreen
 import com.rentech.app.ui.login.DaftarScreen
 import com.rentech.app.ui.login.LupaSandiScreen
@@ -104,6 +109,11 @@ object Rute {
     const val SEWA_SAYA = "sewa_saya"
     const val KONFIRMASI_TERIMA = "konfirmasi_terima"
     const val ULASAN = "ulasan"
+    const val ULASAN_PENYEWA = "ulasan_penyewa"
+    const val DAFTAR_CHAT = "daftar_chat"
+    const val TERSIMPAN = "tersimpan"
+    const val BARANG_SAYA = "barang_saya"
+    const val UBAH_BARANG = "ubah_barang"
     const val CHAT = "chat"
     const val PROFIL_PEMILIK = "pemilik/{id}"
 
@@ -151,6 +161,7 @@ fun RentechNavHost() {
     // layar tujuan kembali ke layar sebelumnya.
     var barangDilihat by remember { mutableStateOf<Barang?>(null) }
     var pesananTerpilih by remember { mutableStateOf<Pesanan?>(null) }
+    var barangDiubah by remember { mutableStateOf<Barang?>(null) }
     var konteksChat by remember { mutableStateOf<KonteksChat?>(null) }
 
     fun bukaChat(k: KonteksChat) {
@@ -177,8 +188,23 @@ fun RentechNavHost() {
 
     /** Barang milik akun ini dan pesanan yang masuk untuknya. */
     suspend fun muatDataPemilik(): DataPemilik {
-        val a = akun ?: RentechApi.saya().also { akun = it }
-        return DataPemilik(RentechApi.profilPemilik(a.id).barang, RentechApi.pesananMasuk())
+        return DataPemilik(RentechApi.barangSaya(), RentechApi.pesananMasuk())
+    }
+
+    /** Buka daftar pesanan sebagai [tujuan]. Kalau akun sedang di peran lain, perannya dipindahkan dulu. */
+    fun bukaPesanan(tujuan: Peran) {
+        scope.launch {
+            if (peran != tujuan) {
+                try {
+                    akun = RentechApi.gantiPeran(if (tujuan == Peran.Pemilik) "pemilik" else "penyewa")
+                } catch (e: GagalApi) {
+                    return@launch
+                }
+                peran = tujuan
+                nav.mulaiSebagai(tujuan)
+            }
+            if (tujuan == Peran.Pemilik) nav.bukaTabPemilik(2) else nav.bukaTabPenyewa(2)
+        }
     }
 
     // Token ditolak server (kedaluwarsa atau dicabut): kembali ke layar Masuk.
@@ -460,6 +486,42 @@ fun RentechNavHost() {
             val pesanan = pesananTerpilih ?: return@composable KembaliOtomatis(nav)
             UlasanScreen(pesanan, onKembali = { nav.popBackStack() }, onTerkirim = { nav.popBackStack() })
         }
+        composable(Rute.ULASAN_PENYEWA) {
+            val pesanan = pesananTerpilih ?: return@composable KembaliOtomatis(nav)
+            UlasanScreen(pesanan, onKembali = { nav.popBackStack() }, onTerkirim = { nav.popBackStack() }, untukPenyewa = true)
+        }
+        composable(Rute.DAFTAR_CHAT) {
+            val daftar = rememberMuat { RentechApi.daftarPercakapan() }
+            DaftarChatScreen(
+                daftar = daftar,
+                onKembali = { nav.popBackStack() },
+                onBuka = { p ->
+                    // Lawan bukan pemilik barang = saya pemiliknya, jadi server perlu tahu penyewa mana yang dibalas.
+                    val dengan = p.lawan.id.takeIf { it != p.barang.pemilik.id }
+                    bukaChat(KonteksChat(p.barang, p.lawan, p.barang.lokasi, danaDitahan = null, dengan = dengan))
+                },
+            )
+        }
+        composable(Rute.TERSIMPAN) {
+            val semua = rememberMuat { RentechApi.cariBarang() }
+            BarangTersimpanScreen(semua, onKembali = { nav.popBackStack() }, onBarang = { nav.navigate(Rute.detail(it.id)) })
+        }
+        composable(Rute.BARANG_SAYA) {
+            val barang = rememberMuat { RentechApi.barangSaya() }
+            BarangSayaScreen(
+                barang = barang,
+                onTambah = { nav.navigate(Rute.TAMBAH_BARANG) },
+                onUbah = {
+                    barangDiubah = it
+                    nav.navigate(Rute.UBAH_BARANG)
+                },
+                onPilihTab = { nav.bukaTabPemilik(it) },
+            )
+        }
+        composable(Rute.UBAH_BARANG) {
+            val barang = barangDiubah ?: return@composable KembaliOtomatis(nav)
+            UbahBarangScreen(barang, onKembali = { nav.popBackStack() }, onTersimpan = { nav.popBackStack() })
+        }
         composable(Rute.PERLINDUNGAN) {
             PerlindunganScreen(
                 onKembali = { nav.popBackStack() },
@@ -495,8 +557,8 @@ fun RentechNavHost() {
             HargaKetersediaanScreen(
                 draft = draftBarang,
                 onKembali = { nav.popBackStack() },
-                // Beranda pemilik dibuka ulang supaya barang baru langsung tampil.
-                onTerbit = { nav.bukaTabPemilik(0) },
+                // Kembali ke layar asal (Beranda atau tab Barang), yang memuat ulang datanya.
+                onTerbit = { nav.popBackStack(Rute.TAMBAH_BARANG, inclusive = true) },
             )
         }
         composable(Rute.PERMINTAAN) {
@@ -510,13 +572,17 @@ fun RentechNavHost() {
                     pesananTerpilih = p
                     nav.navigate(Rute.PENGEMBALIAN)
                 },
+                onUlas = { p ->
+                    pesananTerpilih = p
+                    nav.navigate(Rute.ULASAN_PENYEWA)
+                },
                 onPilihTab = { nav.bukaTabPemilik(it) },
             )
         }
         composable(Rute.PENGEMBALIAN) {
             val pesanan = pesananTerpilih ?: return@composable KembaliOtomatis(nav)
-            // Setelah terkirim, daftar permintaan dibuka ulang supaya statusnya langsung berubah.
-            PengembalianScreen(pesanan, onKembali = { nav.popBackStack() }, onSelesai = { nav.bukaTabPemilik(2) })
+            // Kembali ke daftar permintaan, yang memuat ulang datanya. Jangan lewat bukaTabPemilik: tab itu memulihkan layar ini lagi.
+            PengembalianScreen(pesanan, onKembali = { nav.popBackStack() }, onSelesai = { nav.popBackStack() })
         }
         composable(Rute.PROFIL) {
             val dataAkun = rememberMuat { RentechApi.saya().also { akun = it } }
@@ -529,6 +595,8 @@ fun RentechNavHost() {
                     nav.mulaiSebagai(peran)
                 },
                 onRiwayat = { nav.navigate(Rute.SEWA_SAYA) },
+                onPesan = { nav.navigate(Rute.DAFTAR_CHAT) },
+                onTersimpan = { nav.navigate(Rute.TERSIMPAN) },
                 onVerifikasi = { nav.navigate(Rute.VERIFIKASI_IDENTITAS) },
                 onBantuan = { nav.navigate(Rute.BANTUAN) },
                 onKeluar = {
@@ -545,9 +613,10 @@ fun RentechNavHost() {
                 onKembali = { nav.popBackStack() },
                 onBuka = { tujuan ->
                     when (tujuan) {
-                        // Chat dan ulasan dibuka dari kartu pesanan, jadi semua tujuan mengarah ke daftar pesanan.
-                        TujuanNotifikasi.SewaSaya, TujuanNotifikasi.Chat, TujuanNotifikasi.Ulasan ->
-                            if (peran == Peran.Pemilik) nav.bukaTabPemilik(2) else nav.navigate(Rute.SEWA_SAYA)
+                        // Ulasan diberikan dari kartu pesanan.
+                        TujuanNotifikasi.SewaSaya, TujuanNotifikasi.Ulasan -> bukaPesanan(Peran.Penyewa)
+                        TujuanNotifikasi.Permintaan -> bukaPesanan(Peran.Pemilik)
+                        TujuanNotifikasi.Chat -> nav.navigate(Rute.DAFTAR_CHAT)
                         TujuanNotifikasi.Tidak -> {}
                     }
                 },
@@ -612,6 +681,7 @@ private fun NavHostController.bukaTabPenyewa(indeks: Int) {
 private fun NavHostController.bukaTabPemilik(indeks: Int) {
     val tujuan = when (indeks) {
         0 -> Rute.BERANDA_PEMILIK
+        1 -> Rute.BARANG_SAYA
         2 -> Rute.PERMINTAAN
         3 -> Rute.PROFIL
         else -> return

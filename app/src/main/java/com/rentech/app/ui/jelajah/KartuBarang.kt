@@ -11,10 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -22,7 +19,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rentech.app.R
+import kotlinx.coroutines.launch
 import com.rentech.app.data.Barang
+import com.rentech.app.data.Favorit
 import com.rentech.app.data.rupiah
 import com.rentech.app.ui.komponen.FotoUrl
 import com.rentech.app.ui.komponen.HargaPerHari
@@ -38,14 +37,15 @@ import com.rentech.app.ui.theme.TextTertiary
 /** Kartu barang di beranda dan hasil pencarian. */
 @Composable
 fun KartuBarang(barang: Barang, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    var disimpan by rememberSaveable(barang.id) { mutableStateOf(false) }
+    val disimpan = barang.id in Favorit.id
+    val scope = rememberCoroutineScope()
     Column(modifier.kartu().clickable(onClick = onClick)) {
         Box(Modifier.fillMaxWidth().height(110.dp)) {
             FotoUrl(barang.foto, Modifier.fillMaxWidth().height(110.dp))
             Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
                 TombolBulat(
                     ikon = R.drawable.ikon_favorite,
-                    onClick = { disimpan = !disimpan },
+                    onClick = { scope.launch { Favorit.ganti(barang.id) } },
                     ukuran = 34.dp,
                     ukuranIkon = 18.dp,
                     bergaris = false,
@@ -65,15 +65,18 @@ fun KartuBarang(barang: Barang, onClick: () -> Unit, modifier: Modifier = Modifi
             HargaPerHari(rupiah(barang.hargaPerHari))
             Row(
                 Modifier.padding(top = 3.dp),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (barang.pemilik.terverifikasi) {
                     Ikon(R.drawable.ikon_verified_fill, Success, ukuran = 14.dp)
-                    Text("Terverifikasi", style = Teks.Keterangan, color = Success)
+                    Text(
+                        "Terverifikasi", style = Teks.Keterangan, color = Success, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                    )
                     Text("·", style = Teks.Keterangan, color = TextTertiary)
                 }
-                Text(barang.jarak, style = Teks.Keterangan, color = TextTertiary)
+                Text(barang.jarak, style = Teks.Keterangan, color = TextTertiary, maxLines = 1)
             }
         }
     }

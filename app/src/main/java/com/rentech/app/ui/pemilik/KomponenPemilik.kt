@@ -9,11 +9,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rentech.app.R
 import com.rentech.app.data.Barang
 import com.rentech.app.data.Pengguna
 import com.rentech.app.data.RentechApi
+import com.rentech.app.data.teksRating
 import com.rentech.app.ui.komponen.GayaTombol
 import com.rentech.app.ui.komponen.PesanGalat
 import com.rentech.app.ui.komponen.Tombol
@@ -28,6 +30,7 @@ import com.rentech.app.ui.theme.Primary
 import com.rentech.app.ui.theme.Teks
 import com.rentech.app.ui.theme.TextPrimary
 import com.rentech.app.ui.theme.TextSecondary
+import com.rentech.app.ui.theme.Warning
 
 /** Rentang sewa singkat, misalnya "12 Des – 15 Des · 3 hari". */
 fun rentangSingkat(p: Pesanan) = "${tanggalPendek(p.tanggalMulai)} – ${tanggalPendek(p.tanggalSelesai)} · ${p.hari} hari"
@@ -43,15 +46,28 @@ fun FotoBarang(foto: Any?, ukuran: Dp, modifier: Modifier = Modifier) {
 
 /** Nama penyewa dengan avatar; lencana centang hanya kalau identitasnya sudah diverifikasi. */
 @Composable
-fun BarisPenyewa(penyewa: Pengguna, ukuranAvatar: Dp, modifier: Modifier = Modifier) {
+fun BarisPenyewa(penyewa: Pengguna, ukuranAvatar: Dp, modifier: Modifier = Modifier, rating: Double? = null) {
     Row(
         modifier,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AvatarUrl(penyewa.foto, penyewa.nama, ukuranAvatar)
-        Text(penyewa.nama, style = Teks.Label, color = TextPrimary)
-        if (penyewa.terverifikasi) Ikon(R.drawable.ikon_verified_fill, Primary, ukuran = 16.dp)
+        Column(Modifier.weight(1f, fill = false)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    penyewa.nama, style = Teks.Label, color = TextPrimary, maxLines = 2,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                )
+                if (penyewa.terverifikasi) Ikon(R.drawable.ikon_verified_fill, Primary, ukuran = 16.dp)
+            }
+            if (rating != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Ikon(R.drawable.ikon_star_fill, Warning, ukuran = 14.dp)
+                    Text(teksRating(rating), style = Teks.Keterangan, color = TextSecondary, maxLines = 1)
+                }
+            }
+        }
     }
 }
 
@@ -76,8 +92,8 @@ data class DataPemilik(val barang: List<Barang>, val pesanan: List<Pesanan>) {
     val berjalan: List<Pesanan> get() = pesanan.filter { it.status in setOf("diterima_pemilik", "berjalan", "sengketa") }
     val selesai: List<Pesanan> get() = pesanan.filter { it.status in setOf("selesai", "ditolak_pemilik", "dibatalkan") }
 
-    /** Pesanan yang sedang memakai barang ini, kalau ada. */
-    fun sewaAktif(b: Barang): Pesanan? = berjalan.firstOrNull { it.barang.id == b.id }
+    /** Pesanan terdekat untuk barang ini: yang sedang berjalan, atau yang berikutnya. */
+    fun sewaAktif(b: Barang): Pesanan? = berjalan.filter { it.barang.id == b.id }.minByOrNull { it.tanggalMulai }
 }
 
 /** Tombol Tolak dan Terima untuk pesanan baru. Setelah berhasil, [onBerubah] memuat ulang data. */
