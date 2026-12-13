@@ -20,6 +20,7 @@ import io.ktor.client.request.forms.formData
 import io.ktor.client.request.forms.submitForm
 import io.ktor.client.request.forms.submitFormWithBinaryData
 import io.ktor.client.request.get
+import io.ktor.client.request.post
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.Headers
@@ -283,5 +284,25 @@ class AdminTest {
         api.kirimVerifikasi(api.akunBaru("a@uji.test"), JPEG_KECIL, JPEG_KECIL)
         api.kirimVerifikasi(api.akunBaru("b@uji.test"), JPEG_KECIL, JPEG_KECIL)
         assertTrue(browser.get("/admin/verifikasi").bodyAsText().contains("<span class=\"lencana\">2</span>"))
+    }
+
+    @Test
+    fun `halaman ringkasan dan daftar hanya untuk admin`() = ujiDasbor { api, browser ->
+        val halaman = listOf("ringkasan", "pesanan", "pesanan?status=selesai", "pencairan", "pengguna", "pengguna?q=BIASA", "barang", "barang?q=kam")
+        halaman.forEach { assertEquals(HttpStatusCode.Found, browser.get("/admin/$it").status, it) }
+        api.akunBaru("biasa@uji.test", nama = "<b>Biasa</b>")
+        com.rentech.server.buatBarang("biasa@uji.test", "Kamera uji", 100_000, 0)
+        val id = com.rentech.server.idPengguna("biasa@uji.test")
+        assertEquals(HttpStatusCode.Found, browser.post("/admin/pengguna/$id/blokir").status)
+        assertEquals("f", com.rentech.server.nilaiDb("select diblokir from pengguna where id = $id"))
+
+        browser.masuk()
+        halaman.forEach { assertEquals(HttpStatusCode.OK, browser.get("/admin/$it").status, it) }
+        val html = browser.get("/admin/pengguna?q=BIASA").bodyAsText()
+        assertTrue(html.contains("&lt;b&gt;Biasa") && !html.contains("<b>Biasa"))
+        browser.post("/admin/pengguna/$id/blokir")
+        assertEquals("t", com.rentech.server.nilaiDb("select diblokir from pengguna where id = $id"))
+        val adminId = com.rentech.server.idPengguna(ADMIN)
+        assertTrue(browser.post("/admin/pengguna/$adminId/blokir").lokasi().contains("galat="))
     }
 }

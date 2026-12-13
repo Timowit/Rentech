@@ -22,10 +22,15 @@ import java.util.Locale
 
 /** Menu samping. Angka lencana diambil dari antrean sungguhan. */
 enum class Menu(val judul: String, val alamat: String) {
+    Ringkasan("Ringkasan", "/admin/ringkasan"),
     Verifikasi("Verifikasi identitas", "/admin/verifikasi"),
     Bukti("Bukti transfer", "/admin/bukti"),
+    Pencairan("Pencairan", "/admin/pencairan"),
     Kerusakan("Laporan kerusakan", "/admin/kerusakan"),
     Bantuan("Hubungi tim", "/admin/bantuan"),
+    Pesanan("Pesanan", "/admin/pesanan"),
+    Pengguna("Pengguna", "/admin/pengguna"),
+    Barang("Barang", "/admin/barang"),
     DaftarTunggu("Daftar tunggu", "/admin/daftar-tunggu"),
 }
 
@@ -35,8 +40,8 @@ data class Kabar(val info: String?, val galat: String?)
 private val FORMAT_WAKTU = DateTimeFormatter.ofPattern("d MMM yyyy · HH.mm", Locale.forLanguageTag("id"))
 private val FORMAT_TANGGAL = DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.forLanguageTag("id"))
 
-private fun waktu(iso: String) = runCatching { OffsetDateTime.parse(iso).atZoneSameInstant(ZONA_WIB).format(FORMAT_WAKTU) }.getOrDefault(iso)
-private fun tanggal(iso: String) = runCatching { LocalDate.parse(iso).format(FORMAT_TANGGAL) }.getOrDefault(iso)
+internal fun waktu(iso: String) = runCatching { OffsetDateTime.parse(iso).atZoneSameInstant(ZONA_WIB).format(FORMAT_WAKTU) }.getOrDefault(iso)
+internal fun tanggal(iso: String) = runCatching { LocalDate.parse(iso).format(FORMAT_TANGGAL) }.getOrDefault(iso)
 
 private fun HEAD.kepala(judul: String) {
     meta(charset = "utf-8")
@@ -115,14 +120,14 @@ fun HTML.halamanMasuk(galat: String?, email: String) {
     }
 }
 
-private fun FlowContent.judulHalaman(judul: String, keterangan: String) {
+internal fun FlowContent.judulHalaman(judul: String, keterangan: String) {
     header("judul-halaman") {
         h1 { +judul }
         p("redup") { +keterangan }
     }
 }
 
-private fun FlowContent.kosong(judul: String, keterangan: String) {
+internal fun FlowContent.kosong(judul: String, keterangan: String) {
     div("kosong") {
         p("kosong-judul") { +judul }
         p("redup") { +keterangan }

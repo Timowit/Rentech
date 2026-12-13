@@ -177,6 +177,44 @@ class PesananLayanan(
         return satu(pesananId)
     }
 
+    /**
+     * Dipakai dasbor admin: batalkan pesanan yang barangnya belum diserahkan, termasuk yang sudah dibayar.
+     * Dana yang sudah ditahan lalu muncul di menu Pencairan sebagai pengembalian dana.
+     */
+    fun batalkanOlehAdmin(pesananId: Int, adminId: Int, alasan: String) {
+        pastikanAdmin(adminId)
+        val teks = alasan.trim().ifEmpty { throw Gagal(HttpStatusCode.BadRequest, "Tulis alasan pembatalan") }
+        transaction {
+            val p = baris(pesananId)
+            val berubah = Pesanan.update({ (Pesanan.id eq pesananId) and (Pesanan.status inList BISA_DIBATALKAN) }) { it[status] = "dibatalkan" }
+            if (berubah == 0) throw Gagal(HttpStatusCode.Conflict, "Pesanan ini sudah tidak bisa dibatalkan")
+            val isi = "${namaBarang(p)} · ${rentang(p)}. Alasan: $teks"
+            val dana = if (p[Pesanan.statusDana] == "ditahan") " Danamu dikembalikan ke rekening di Pengaturan." else ""
+            notifikasi.kirim(p[Pesanan.penyewa].value, "pesan", "Pesanan dibatalkan tim Rentech", isi + dana, "sewa_saya")
+            notifikasi.kirim(pemilikBarang(p), "pesan", "Pesanan dibatalkan tim Rentech", isi, "permintaan")
+        }
+    }
+
+    /** Ingatkan penyewa sehari sebelum dan pada hari pengembalian, sekali per pesanan. Dipanggil berkala dari main. */
+    fun ingatkanPengembalian() {
+        val hari = hariIni()
+        transaction {
+            Pesanan.selectAll().where { (Pesanan.status eq "berjalan") and (Pesanan.diingatkan eq false) and (Pesanan.selesai lessEq hari.plusDays(1)) }
+                .forEach { p ->
+                    val kapan = when {
+                        p[Pesanan.selesai] == hari.plusDays(1) -> "dikembalikan besok"
+                        p[Pesanan.selesai] == hari -> "dikembalikan hari ini"
+                        else -> "sudah lewat tanggal pengembalian"
+                    }
+                    Pesanan.update({ Pesanan.id eq p[Pesanan.id] }) { it[diingatkan] = true }
+                    notifikasi.kirim(p[Pesanan.penyewa].value, "pengingat", "Waktunya mengembalikan barang", "${namaBarang(p)} $kapan.", "sewa_saya")
+                }
+        }
+    }
+
+    /** Dipakai dasbor admin: pesanan terbaru dulu. [status] kosong = semua. */
+    fun semuaUntukAdmin(status: String): List<PesananDto> = daftar(if (status.isEmpty()) Op.TRUE else Pesanan.status eq status)
+
     fun kirimBukti(pesananId: Int, penyewaId: Int, bukti: ByteArray): PesananDto {
         val p = baris(pesananId)
         if (p[Pesanan.penyewa].value != penyewaId) throw Gagal(HttpStatusCode.NotFound, "Pesanan tidak ditemukan")

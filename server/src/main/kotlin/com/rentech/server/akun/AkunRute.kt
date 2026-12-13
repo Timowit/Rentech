@@ -5,13 +5,18 @@ import com.rentech.server.Gagal
 import com.rentech.server.Konfigurasi
 import com.rentech.server.db.Pengguna
 import com.rentech.server.db.Verifikasi
+import com.rentech.server.foto.Penyimpanan
+import com.rentech.server.foto.terimaMultipart
+import com.rentech.server.pesanan.PencairanLayanan
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
+import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.patch
 import io.ktor.server.routing.post
+import io.ktor.server.routing.put
 import io.ktor.server.routing.route
 import io.ktor.server.auth.authenticate
 import kotlinx.serialization.Serializable
@@ -31,7 +36,11 @@ private const val BIAYA_BCRYPT = 12
 @Serializable data class EmailMasuk(val email: String)
 @Serializable data class AturSandiMasuk(val email: String, val kode: String, val sandi: String)
 @Serializable data class MasukMasuk(val email: String, val sandi: String)
-@Serializable data class UbahSaya(val peranAktif: String? = null)
+@Serializable data class UbahSaya(val peranAktif: String? = null, val nama: String? = null, val noHp: String? = null)
+@Serializable data class GantiSandiMasuk(val lama: String, val baru: String)
+@Serializable data class HapusAkunMasuk(val sandi: String)
+/** Rekening bank atau dompet digital tempat Rentech mengirim uang ke pengguna ini. */
+@Serializable data class RekeningDto(val bank: String, val nomor: String, val atasNama: String)
 @Serializable data class IdKeluar(val id: Int)
 @Serializable data class TokenKeluar(val token: String)
 
@@ -45,6 +54,8 @@ data class PenggunaDto(
     val peranAktif: String,
     val statusVerifikasi: String,
     val alasanDitolak: List<String>,
+    /** null = belum diisi. Hanya dikirim ke pemilik akunnya sendiri. */
+    val rekening: RekeningDto?,
 )
 
 fun hashSandi(sandi: String): String = BCrypt.withDefaults().hashToString(BIAYA_BCRYPT, sandi.toCharArray())
@@ -74,10 +85,11 @@ fun penggunaDto(id: Int): PenggunaDto = transaction {
         peranAktif = p[Pengguna.peranAktif],
         statusVerifikasi = p[Pengguna.statusVerifikasi],
         alasanDitolak = alasan,
+        rekening = p[Pengguna.bank]?.let { RekeningDto(it, p[Pengguna.noRekening].orEmpty(), p[Pengguna.namaRekening].orEmpty()) },
     )
 }
 
-fun Route.rutAkun(k: Konfigurasi, kode: LayananKode) = route("/akun") {
+fun Route.rutAkun(k: Konfigurasi, kode: LayananKode, penyimpanan: Penyimpanan, pencairan: PencairanLayanan) = route("/akun") {
     /**
      * Daftar lalu kirim kode verifikasi ke email. Email yang sudah terdaftar tapi belum
      * diverifikasi boleh didaftarkan ulang (misalnya lupa kata sandi sebelum sempat verifikasi).
@@ -135,6 +147,8 @@ fun Route.rutAkun(k: Konfigurasi, kode: LayananKode) = route("/akun") {
         val m = call.receive<MasukMasuk>()
         val akun = transaction { idDariEmail(m.email) }
         if (akun == null || !cocokSandi(m.sandi, akun.second)) throw Gagal(HttpStatusCode.Unauthorized, "Email atau kata sandi salah")
+        val diblokir = transaction { Pengguna.select(Pengguna.diblokir).where { Pengguna.id eq akun.first }.single()[Pengguna.diblokir] }
+        if (diblokir) throw Gagal(HttpStatusCode.Forbidden, "Akun ini diblokir tim Rentech karena melanggar aturan.")
         val emailOk = transaction { Pengguna.select(Pengguna.emailTerverifikasi).where { Pengguna.id eq akun.first }.single()[Pengguna.emailTerverifikasi] }
         if (!emailOk) {
             // Kirim kode baru sekalian, supaya layar OTP yang dibuka aplikasi langsung bisa dipakai.
@@ -192,13 +206,90 @@ fun Route.rutAkun(k: Konfigurasi, kode: LayananKode) = route("/akun") {
 
         patch("/saya") {
             val id = call.penggunaId()
-            // Hanya peranAktif yang bisa diubah. Kolom admin tidak pernah dibaca dari permintaan.
+            // Hanya peran, nama, dan nomor HP yang bisa diubah. Kolom admin tidak pernah dibaca dari permintaan.
             val u = call.receive<UbahSaya>()
-            u.peranAktif?.let { peran ->
-                if (peran !in setOf("penyewa", "pemilik")) throw Gagal(HttpStatusCode.BadRequest, "Peran tidak dikenal")
-                transaction { Pengguna.update({ Pengguna.id eq id }) { it[peranAktif] = peran } }
+            if (u.peranAktif != null && u.peranAktif !in setOf("penyewa", "pemilik")) throw Gagal(HttpStatusCode.BadRequest, "Peran tidak dikenal")
+            val namaBaru = u.nama?.trim()
+            if (namaBaru != null && namaBaru.length !in 2..60) throw Gagal(HttpStatusCode.BadRequest, "Nama harus 2 sampai 60 huruf")
+            val hpBaru = u.noHp?.filter { it.isDigit() || it == '+' }
+            if (hpBaru != null && !POLA_HP.matches(hpBaru)) throw Gagal(HttpStatusCode.BadRequest, "Nomor HP tidak valid. Contoh: 081234567890")
+            transaction {
+                val lama = Pengguna.select(Pengguna.nama, Pengguna.statusVerifikasi).where { Pengguna.id eq id }.single()
+                // Nama sudah dicocokkan dengan KTP, jadi tidak boleh diganti diam-diam setelahnya.
+                if (namaBaru != null && namaBaru != lama[Pengguna.nama] && lama[Pengguna.statusVerifikasi] in setOf("diperiksa", "terverifikasi")) {
+                    throw Gagal(HttpStatusCode.Conflict, "Nama sudah dicocokkan dengan KTP. Hubungi tim Rentech untuk mengubahnya.")
+                }
+                if (u.peranAktif != null || namaBaru != null || hpBaru != null) {
+                    Pengguna.update({ Pengguna.id eq id }) {
+                        u.peranAktif?.let { p -> it[peranAktif] = p }
+                        namaBaru?.let { n -> it[nama] = n }
+                        hpBaru?.let { h -> it[noHp] = h }
+                    }
+                }
             }
             call.respond(penggunaDto(id))
         }
+
+        /** Pasang atau ganti foto profil (multipart, kolom "foto"). Foto lama dihapus dari penyimpanan. */
+        post("/saya/foto") {
+            val id = call.penggunaId()
+            val path = penyimpanan.simpan(call.terimaMultipart().fileWajib("foto"), privat = false)
+            gantiFoto(id, path)?.let(penyimpanan::hapus)
+            call.respond(penggunaDto(id))
+        }
+
+        delete("/saya/foto") {
+            val id = call.penggunaId()
+            gantiFoto(id, null)?.let(penyimpanan::hapus)
+            call.respond(penggunaDto(id))
+        }
+
+        put("/saya/rekening") {
+            val id = call.penggunaId()
+            val m = call.receive<RekeningDto>()
+            val nomor = m.nomor.filter { it.isDigit() }
+            if (m.bank.trim().length !in 2..40) throw Gagal(HttpStatusCode.BadRequest, "Isi nama bank atau dompet digital")
+            if (nomor.length !in 6..20) throw Gagal(HttpStatusCode.BadRequest, "Nomor rekening tidak valid")
+            if (m.atasNama.trim().length !in 2..60) throw Gagal(HttpStatusCode.BadRequest, "Isi nama pemilik rekening")
+            transaction {
+                Pengguna.update({ Pengguna.id eq id }) { it[bank] = m.bank.trim(); it[noRekening] = nomor; it[namaRekening] = m.atasNama.trim() }
+            }
+            call.respond(penggunaDto(id))
+        }
+
+        /** Hapus akun sendiri. Data pribadi dihapus; riwayat sewa tetap ada untuk lawan transaksinya. */
+        post("/hapus") {
+            hapusAkun(call.penggunaId(), call.receive<HapusAkunMasuk>().sandi, pencairan, penyimpanan)
+            call.respond(HttpStatusCode.OK)
+        }
+
+        /**
+         * Ganti kata sandi dengan kata sandi lama. Token lain berhenti berlaku, jadi HP ini menerima token baru.
+         * Sandi lama yang salah dijawab 400, bukan 401: 401 membuat aplikasi keluar dari akun.
+         */
+        post("/ganti-sandi") {
+            val id = call.penggunaId()
+            val g = call.receive<GantiSandiMasuk>()
+            if (g.baru.length < 8) throw Gagal(HttpStatusCode.BadRequest, "Kata sandi minimal 8 karakter")
+            val hash = transaction { Pengguna.select(Pengguna.sandiHash).where { Pengguna.id eq id }.single()[Pengguna.sandiHash] }
+            if (!cocokSandi(g.lama, hash)) throw Gagal(HttpStatusCode.BadRequest, "Kata sandi lama salah")
+            if (g.lama == g.baru) throw Gagal(HttpStatusCode.BadRequest, "Kata sandi baru harus berbeda dari yang lama")
+            transaction {
+                Pengguna.update({ Pengguna.id eq id }) {
+                    it[sandiHash] = hashSandi(g.baru)
+                    it[sandiDiubah] = java.time.OffsetDateTime.now()
+                }
+            }
+            call.respond(TokenKeluar(buatToken(k, id)))
+        }
     }
+}
+
+private val POLA_HP = Regex("""(\+62|62|0)8\d{7,12}""")
+
+/** Simpan path foto baru (null = tanpa foto) dan kembalikan path lama. */
+private fun gantiFoto(id: Int, baru: String?): String? = transaction {
+    val lama = Pengguna.select(Pengguna.foto).where { Pengguna.id eq id }.single()[Pengguna.foto]
+    Pengguna.update({ Pengguna.id eq id }) { it[foto] = baru }
+    lama
 }

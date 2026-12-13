@@ -34,6 +34,7 @@ import com.rentech.server.notifikasi.rutNotifikasi
 import com.rentech.server.sosial.rutPesan
 import com.rentech.server.sosial.rutUlasan
 import com.rentech.server.notifikasi.NotifikasiLayanan
+import com.rentech.server.pesanan.PencairanLayanan
 import com.rentech.server.pesanan.PesananLayanan
 import com.rentech.server.pesanan.rutPendapatan
 import com.rentech.server.pesanan.rutPesanan
@@ -43,6 +44,11 @@ import com.rentech.server.verifikasi.rutVerifikasi
 import com.rentech.server.db.migrasi
 import org.jetbrains.exposed.v1.jdbc.Database
 import java.time.LocalDate
+import java.time.ZonedDateTime
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import javax.sql.DataSource
 
 /** Kegagalan yang boleh dilihat klien: status HTTP beserta pesan berbahasa Indonesia. */
@@ -82,8 +88,9 @@ fun Application.modul(
     val verifikasi = VerifikasiLayanan(penyimpanan, notifikasi)
     val pesanan = PesananLayanan(penyimpanan, notifikasi, hariIni)
     val bantuan = BantuanLayanan()
+    val pencairan = PencairanLayanan(notifikasi)
     routing {
-        rutAkun(k, LayananKode(k, pengirim))
+        rutAkun(k, LayananKode(k, pengirim), penyimpanan, pencairan)
         rutFoto(penyimpanan)
         rutVerifikasi(verifikasi)
         rutBarang(penyimpanan)
@@ -96,7 +103,22 @@ fun Application.modul(
         rutBantuan(bantuan)
         rutDaftarTunggu()
     }
-    rutAdmin(k, LayananAdmin(verifikasi, pesanan, bantuan, penyimpanan))
+    rutAdmin(k, LayananAdmin(verifikasi, pesanan, bantuan, penyimpanan, pencairan, notifikasi))
+}
+
+/** Cek pengingat pengembalian tiap jam selama server hidup. Kegagalan sekali jalan tidak menghentikannya. */
+private fun Application.pasangPengingat(penyimpanan: Penyimpanan) {
+    val pesanan = PesananLayanan(penyimpanan, NotifikasiLayanan())
+    launch(Dispatchers.IO) {
+        while (isActive) {
+            // Jangan membangunkan orang: hanya antara pukul 07.00 dan 20.59 WIB.
+            if (ZonedDateTime.now(ZONA_WIB).hour in 7..20) {
+                runCatching { pesanan.ingatkanPengembalian() }
+                    .onFailure { org.slf4j.LoggerFactory.getLogger("Rentech").warn("Pengingat pengembalian gagal", it) }
+            }
+            delay(60 * 60 * 1000L)
+        }
+    }
 }
 
 fun main() {
@@ -110,5 +132,6 @@ fun main() {
     jalankanSeed(db, k, Penyimpanan(k.fotoDir))
     embeddedServer(Netty, port = port, host = "0.0.0.0") {
         modul(k, db)
+        pasangPengingat(Penyimpanan(k.fotoDir))
     }.start(wait = true)
 }

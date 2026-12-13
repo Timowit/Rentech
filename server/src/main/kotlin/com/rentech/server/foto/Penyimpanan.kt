@@ -32,6 +32,11 @@ class Penyimpanan(private val dir: Path) {
         return file.takeIf { it.startsWith(akar) && Files.isRegularFile(it) }
     }
 
+    /** Hapus foto yang sudah diganti atau milik akun yang dihapus. Path yang keluar dari folder diabaikan. */
+    fun hapus(path: String) {
+        baca(path)?.let(Files::deleteIfExists)
+    }
+
     private fun tulis(bytes: ByteArray, ekstensi: String, privat: Boolean): String {
         val relatif = "${if (privat) "privat" else "publik"}/${UUID.randomUUID()}.$ekstensi"
         val tujuan = dir.resolve(relatif)

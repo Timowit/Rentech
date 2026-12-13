@@ -18,6 +18,11 @@ object Pengguna : IntIdTable("pengguna") {
     val statusVerifikasi = text("status_verifikasi").default("belum")
     val emailTerverifikasi = bool("email_terverifikasi").default(true)
     val sandiDiubah = timestampWithTimeZone("sandi_diubah").nullable()
+    val bank = text("bank").nullable()
+    val noRekening = text("no_rekening").nullable()
+    val namaRekening = text("nama_rekening").nullable()
+    val diblokir = bool("diblokir").default(false)
+    val dihapusPada = timestampWithTimeZone("dihapus_pada").nullable()
     val dibuat = timestampWithTimeZone("dibuat").databaseGenerated()
 }
 
@@ -60,6 +65,7 @@ object Barang : IntIdTable("barang") {
     val lat = double("lat").default(3.5735)
     val lon = double("lon").default(98.6563)
     val tersedia = bool("tersedia").default(true)
+    val ditutup = bool("ditutup").default(false)
     val dibuat = timestampWithTimeZone("dibuat").databaseGenerated()
 }
 
@@ -94,6 +100,7 @@ object Pesanan : IntIdTable("pesanan") {
     val fotoSerah = array<String>("foto_serah").default(emptyList())
     val fotoKembali = array<String>("foto_kembali").default(emptyList())
     val dikembalikanPada = timestampWithTimeZone("dikembalikan_pada").nullable()
+    val diingatkan = bool("diingatkan").default(false)
     val dibuat = timestampWithTimeZone("dibuat").databaseGenerated()
 }
 
@@ -148,5 +155,14 @@ object DaftarTunggu : IntIdTable("daftar_tunggu") {
     val kota = text("kota")
     val peran = text("peran")
     val kabari = bool("kabari").default(true)
+    val dibuat = timestampWithTimeZone("dibuat").databaseGenerated()
+}
+
+object Pencairan : IntIdTable("pencairan") {
+    val pesanan = reference("pesanan_id", Pesanan)
+    val jenis = text("jenis")
+    val pengguna = reference("pengguna_id", Pengguna)
+    val jumlah = long("jumlah")
+    val admin = optReference("admin_id", Pengguna)
     val dibuat = timestampWithTimeZone("dibuat").databaseGenerated()
 }

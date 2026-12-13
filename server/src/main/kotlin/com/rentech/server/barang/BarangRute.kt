@@ -9,6 +9,7 @@ import com.rentech.server.db.Kategori
 import com.rentech.server.db.Pengguna
 import com.rentech.server.db.Pesanan
 import com.rentech.server.db.Ulasan
+import com.rentech.server.foto.BATAS_JUMLAH_FILE
 import com.rentech.server.foto.Penyimpanan
 import com.rentech.server.foto.fotoBerurutan
 import com.rentech.server.foto.terimaMultipart
@@ -17,7 +18,9 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.server.auth.authenticate
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
+import io.ktor.server.application.ApplicationCall
 import io.ktor.server.routing.Route
+import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.patch
 import io.ktor.server.routing.post
@@ -33,6 +36,7 @@ import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.core.lowerCase
 import org.jetbrains.exposed.v1.core.like
+import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.insertAndGetId
 import org.jetbrains.exposed.v1.jdbc.select
@@ -62,6 +66,13 @@ data class BarangDto(
     val pemilik: PenggunaRingkasDto,
     /** false = disembunyikan pemilik: tidak muncul di pencarian dan tidak bisa dipesan. */
     val tersedia: Boolean,
+    /** true = ditutup tim Rentech. Tidak muncul di pencarian walau [tersedia]. */
+    val ditutup: Boolean,
+    /** Sedang dipesan atau disewa orang hari ini. Tanggal lain masih bisa dipesan. */
+    val dipakaiHariIni: Boolean,
+    /** Rata-rata bintang dari penyewa barang ini, null kalau belum ada ulasan. */
+    val rating: Double?,
+    val jumlahUlasan: Int,
 )
 
 /** Sama dengan pilihanKondisi di aplikasi dan check di V4__kondisi_barang.sql. */
@@ -100,7 +111,7 @@ fun daftarBarang(filter: Op<Boolean>, semua: Boolean = false): List<BarangDto> {
     val baris = Barang
         .join(Kategori, JoinType.INNER, Barang.kategori, Kategori.id)
         .join(Pengguna, JoinType.INNER, Barang.pemilik, Pengguna.id)
-        .selectAll().where { if (semua) filter else filter and (Barang.tersedia eq true) }
+        .selectAll().where { if (semua) filter else filter and (Barang.tersedia eq true) and (Barang.ditutup eq false) and (Pengguna.diblokir eq false) }
         .orderBy(Barang.id, SortOrder.ASC)
         .toList()
     val ids = baris.map { it[Barang.id].value }
@@ -108,6 +119,16 @@ fun daftarBarang(filter: Op<Boolean>, semua: Boolean = false): List<BarangDto> {
         .where { FotoBarang.barang inList ids }
         .orderBy(FotoBarang.urutan, SortOrder.ASC)
         .groupBy({ it[FotoBarang.barang].value }, { urlFoto(it[FotoBarang.path])!! })
+    val hariIni = LocalDate.now(ZONA_WIB)
+    val dipakai = if (ids.isEmpty()) emptySet() else Pesanan.select(Pesanan.barang)
+        .where { (Pesanan.barang inList ids) and (Pesanan.status inList STATUS_MEMBLOKIR) and (Pesanan.mulai lessEq hariIni) and (Pesanan.selesai greaterEq hariIni) }
+        .map { it[Pesanan.barang].value }.toSet()
+    // Hanya ulasan dari penyewa; ulasan pemilik tentang penyewa tidak dihitung.
+    val bintang = if (ids.isEmpty()) emptyMap() else Ulasan.join(Pesanan, JoinType.INNER, Ulasan.pesanan, Pesanan.id)
+        .select(Pesanan.barang, Pesanan.penyewa, Ulasan.dari, Ulasan.bintang)
+        .where { Pesanan.barang inList ids }
+        .filter { it[Ulasan.dari] == it[Pesanan.penyewa] }
+        .groupBy({ it[Pesanan.barang].value }, { it[Ulasan.bintang].toInt() })
     return baris.map {
         val id = it[Barang.id].value
         BarangDto(
@@ -124,6 +145,10 @@ fun daftarBarang(filter: Op<Boolean>, semua: Boolean = false): List<BarangDto> {
             lon = it[Barang.lon],
             pemilik = ringkas(it),
             tersedia = it[Barang.tersedia],
+            ditutup = it[Barang.ditutup],
+            dipakaiHariIni = id in dipakai,
+            rating = bintang[id]?.average(),
+            jumlahUlasan = bintang[id]?.size ?: 0,
         )
     }
 }
@@ -138,6 +163,14 @@ fun pastikanTerverifikasi(penggunaId: Int) {
         Pengguna.select(Pengguna.statusVerifikasi).where { Pengguna.id eq penggunaId }.firstOrNull()?.get(Pengguna.statusVerifikasi)
     }
     if (status != "terverifikasi") throw Gagal(HttpStatusCode.Forbidden, "Verifikasi identitas dulu sebelum bertransaksi")
+}
+
+/** Id barang dari alamat, setelah dipastikan miliknya pengguna yang masuk. */
+private fun ApplicationCall.barangSayaId(): Int {
+    val saya = penggunaId()
+    val id = parameters["id"]?.toIntOrNull() ?: throw Gagal(HttpStatusCode.NotFound, "Barang tidak ditemukan")
+    if (barangAtau404(id, semua = true).pemilik.id != saya) throw Gagal(HttpStatusCode.Forbidden, "Hanya pemilik yang bisa mengubah barang ini")
+    return id
 }
 
 fun Route.rutBarang(penyimpanan: Penyimpanan) {
@@ -176,11 +209,16 @@ fun Route.rutBarang(penyimpanan: Penyimpanan) {
         call.respond(tanggal)
     }
 
+    get("/barang/{id}/ulasan") {
+        val id = call.parameters["id"]?.toIntOrNull() ?: throw Gagal(HttpStatusCode.NotFound, "Barang tidak ditemukan")
+        call.respond(transaction { ulasanPenyewa(Barang.id eq id) })
+    }
+
     get("/pemilik/{id}") {
         val id = call.parameters["id"]?.toIntOrNull() ?: throw Gagal(HttpStatusCode.NotFound, "Pemilik tidak ditemukan")
         val profil = transaction {
             val p = Pengguna.selectAll().where { Pengguna.id eq id }.firstOrNull() ?: throw Gagal(HttpStatusCode.NotFound, "Pemilik tidak ditemukan")
-            val ulasan = ulasanDariPenyewa(id)
+            val ulasan = ulasanPenyewa(Barang.pemilik eq id)
             ProfilPemilikDto(
                 ringkas(p), daftarBarang(Barang.pemilik eq id),
                 rating = ulasan.takeIf { it.isNotEmpty() }?.map { it.bintang }?.average(),
@@ -198,10 +236,35 @@ fun Route.rutBarang(penyimpanan: Penyimpanan) {
         }
 
         patch("/barang/{id}") {
-            val saya = call.penggunaId()
-            val id = call.parameters["id"]?.toIntOrNull() ?: throw Gagal(HttpStatusCode.NotFound, "Barang tidak ditemukan")
-            if (barangAtau404(id, semua = true).pemilik.id != saya) throw Gagal(HttpStatusCode.Forbidden, "Hanya pemilik yang bisa mengubah barang ini")
+            val id = call.barangSayaId()
             ubahBarang(id, call.receive<UbahBarang>())
+            call.respond(barangAtau404(id, semua = true))
+        }
+
+        /** Tambah foto barang (foto0, foto1, …), maksimal [BATAS_JUMLAH_FILE] foto per barang. */
+        post("/barang/{id}/foto") {
+            val id = call.barangSayaId()
+            val masuk = call.terimaMultipart().fotoBerurutan()
+            if (masuk.isEmpty()) throw Gagal(HttpStatusCode.BadRequest, "Pilih foto dulu")
+            val urutanLama = transaction { FotoBarang.select(FotoBarang.urutan).where { FotoBarang.barang eq id }.map { it[FotoBarang.urutan] } }
+            if (urutanLama.size + masuk.size > BATAS_JUMLAH_FILE) throw Gagal(HttpStatusCode.BadRequest, "Maksimal $BATAS_JUMLAH_FILE foto per barang")
+            val path = masuk.map { penyimpanan.simpan(it, privat = false) }
+            val awal = (urutanLama.maxOrNull() ?: -1) + 1
+            transaction { path.forEachIndexed { i, p -> FotoBarang.insert { it[barang] = id; it[FotoBarang.path] = p; it[urutan] = awal + i } } }
+            call.respond(barangAtau404(id, semua = true))
+        }
+
+        /** Hapus satu foto, misalnya ?foto=/foto/publik/x.jpg. Foto terakhir tidak bisa dihapus. */
+        delete("/barang/{id}/foto") {
+            val id = call.barangSayaId()
+            val path = call.request.queryParameters["foto"].orEmpty().removePrefix("/foto/")
+            transaction {
+                val milik = FotoBarang.select(FotoBarang.path).where { FotoBarang.barang eq id }.map { it[FotoBarang.path] }
+                if (path !in milik) throw Gagal(HttpStatusCode.NotFound, "Foto tidak ditemukan")
+                if (milik.size == 1) throw Gagal(HttpStatusCode.Conflict, "Barang harus punya minimal satu foto")
+                FotoBarang.deleteWhere { (FotoBarang.barang eq id) and (FotoBarang.path eq path) }
+            }
+            penyimpanan.hapus(path)
             call.respond(barangAtau404(id, semua = true))
         }
 
@@ -246,13 +309,14 @@ fun Route.rutBarang(penyimpanan: Penyimpanan) {
     }
 }
 
-/** Ulasan penyewa tentang seorang pemilik, terbaru dulu. Harus dipanggil di dalam transaksi. */
-private fun ulasanDariPenyewa(pemilikId: Int): List<UlasanDto> = Ulasan
+/** Ulasan dari penyewa untuk barang yang cocok dengan [filter], terbaru dulu. Harus dipanggil di dalam transaksi. */
+private fun ulasanPenyewa(filter: Op<Boolean>): List<UlasanDto> = Ulasan
     .join(Pesanan, JoinType.INNER, Ulasan.pesanan, Pesanan.id)
     .join(Barang, JoinType.INNER, Pesanan.barang, Barang.id)
     .join(Pengguna, JoinType.INNER, Ulasan.dari, Pengguna.id)
-    .selectAll().where { (Ulasan.untuk eq pemilikId) and (Barang.pemilik eq pemilikId) }
+    .selectAll().where { filter }
     .orderBy(Ulasan.id, SortOrder.DESC)
+    .filter { it[Ulasan.dari] == it[Pesanan.penyewa] }
     .map {
         UlasanDto(
             dari = it[Pengguna.nama],

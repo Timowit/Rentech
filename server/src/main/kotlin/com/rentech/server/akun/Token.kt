@@ -36,9 +36,12 @@ fun Application.pasangAuth(k: Konfigurasi) {
             validate { kred ->
                 val id = kred.payload.getClaim("id").asInt() ?: return@validate null
                 // Token yang dibuat sebelum kata sandi terakhir diubah ditolak.
-                val diubah = transaction {
-                    Pengguna.select(Pengguna.sandiDiubah).where { Pengguna.id eq id }.firstOrNull()?.get(Pengguna.sandiDiubah)
+                // Akun yang diblokir atau dihapus langsung keluar, walau tokennya belum kedaluwarsa.
+                val akun = transaction {
+                    Pengguna.select(Pengguna.sandiDiubah, Pengguna.diblokir, Pengguna.dihapusPada).where { Pengguna.id eq id }.firstOrNull()
                 }
+                if (akun != null && (akun[Pengguna.diblokir] || akun[Pengguna.dihapusPada] != null)) return@validate null
+                val diubah = akun?.get(Pengguna.sandiDiubah)
                 val dibuat = kred.payload.issuedAt?.toInstant()?.epochSecond ?: 0
                 if (diubah != null && dibuat < diubah.toEpochSecond()) null else JWTPrincipal(kred.payload)
             }

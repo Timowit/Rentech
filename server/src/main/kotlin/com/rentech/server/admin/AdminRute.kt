@@ -8,6 +8,8 @@ import com.rentech.server.daftartunggu.daftarPeserta
 import com.rentech.server.db.Pengguna
 import com.rentech.server.foto.Penyimpanan
 import com.rentech.server.foto.tipeKonten
+import com.rentech.server.notifikasi.NotifikasiLayanan
+import com.rentech.server.pesanan.PencairanLayanan
 import com.rentech.server.pesanan.PesananLayanan
 import com.rentech.server.verifikasi.VerifikasiLayanan
 import io.ktor.http.ContentType
@@ -42,6 +44,8 @@ class LayananAdmin(
     val pesanan: PesananLayanan,
     val bantuan: BantuanLayanan,
     val penyimpanan: Penyimpanan,
+    val pencairan: PencairanLayanan,
+    val notifikasi: NotifikasiLayanan,
 )
 
 /** Pasang dasbor admin di /admin. Dipanggil sekali dari Aplikasi.modul. */
@@ -53,10 +57,10 @@ fun Application.rutAdmin(k: Konfigurasi, l: LayananAdmin) {
         route("/admin") {
             staticResources("/aset", "admin")
 
-            get { call.respondRedirect("/admin/verifikasi") }
+            get { call.respondRedirect("/admin/ringkasan") }
 
             get("/masuk") {
-                if (sesi.adminId(call) != null) return@get call.respondRedirect("/admin/verifikasi")
+                if (sesi.adminId(call) != null) return@get call.respondRedirect("/admin/ringkasan")
                 call.respondHtml { halamanMasuk(galat = null, email = "") }
             }
 
@@ -70,12 +74,73 @@ fun Application.rutAdmin(k: Konfigurasi, l: LayananAdmin) {
                     return@post
                 }
                 sesi.buka(call, adminId)
-                call.respondRedirect("/admin/verifikasi")
+                call.respondRedirect("/admin/ringkasan")
             }
 
             post("/keluar") {
                 sesi.tutup(call)
                 call.respondRedirect("/admin/masuk")
+            }
+
+            get("/ringkasan") {
+                call.wajibAdmin(sesi) ?: return@get
+                halaman(l, Menu.Ringkasan) { isiRingkasan(ringkasanAdmin(), antreanAdmin(l)) }
+            }
+
+            // ---- Pesanan, pencairan, pengguna, barang ----
+            get("/pesanan") {
+                call.wajibAdmin(sesi) ?: return@get
+                val status = call.request.queryParameters["status"].orEmpty().takeIf { it in LABEL_STATUS }.orEmpty()
+                halaman(l, Menu.Pesanan) { isiPesanan(l.pesanan.semuaUntukAdmin(status), status) }
+            }
+            post("/pesanan/{id}/batal") {
+                val admin = call.wajibAdmin(sesi) ?: return@post
+                val alasan = call.receiveParameters()["alasan"].orEmpty()
+                call.aksi(Menu.Pesanan, "Pesanan dibatalkan. Penyewa dan pemilik sudah dikabari.") {
+                    l.pesanan.batalkanOlehAdmin(call.idWajib(), admin, alasan)
+                }
+            }
+            get("/pencairan") {
+                call.wajibAdmin(sesi) ?: return@get
+                halaman(l, Menu.Pencairan) { isiPencairan(l.pencairan.antrean()) }
+            }
+            post("/pencairan/{id}/{jenis}") {
+                val admin = call.wajibAdmin(sesi) ?: return@post
+                call.aksi(Menu.Pencairan, "Transfer dicatat. Penerima sudah dikabari.") {
+                    l.pencairan.catat(call.idWajib(), call.parameters["jenis"].orEmpty(), admin)
+                }
+            }
+            post("/pencairan/{id}/{jenis}/minta-rekening") {
+                val admin = call.wajibAdmin(sesi) ?: return@post
+                call.aksi(Menu.Pencairan, "Pengguna diminta mengisi rekening.") {
+                    l.pencairan.mintaRekening(call.idWajib(), call.parameters["jenis"].orEmpty(), admin)
+                }
+            }
+            get("/pengguna") {
+                call.wajibAdmin(sesi) ?: return@get
+                val cari = call.request.queryParameters["q"].orEmpty()
+                halaman(l, Menu.Pengguna) { isiPengguna(penggunaUntukAdmin(cari), cari) }
+            }
+            post("/pengguna/{id}/blokir") {
+                val admin = call.wajibAdmin(sesi) ?: return@post
+                call.aksi(Menu.Pengguna, "Akun diblokir.") { aturBlokir(call.idWajib(), admin, blokir = true) }
+            }
+            post("/pengguna/{id}/buka") {
+                val admin = call.wajibAdmin(sesi) ?: return@post
+                call.aksi(Menu.Pengguna, "Blokir dibuka.") { aturBlokir(call.idWajib(), admin, blokir = false) }
+            }
+            get("/barang") {
+                call.wajibAdmin(sesi) ?: return@get
+                val cari = call.request.queryParameters["q"].orEmpty()
+                halaman(l, Menu.Barang) { isiBarang(barangUntukAdmin(cari), cari) }
+            }
+            post("/barang/{id}/tutup") {
+                val admin = call.wajibAdmin(sesi) ?: return@post
+                call.aksi(Menu.Barang, "Barang ditutup. Pemilik sudah dikabari.") { aturTutup(call.idWajib(), admin, tutup = true, l.notifikasi) }
+            }
+            post("/barang/{id}/buka") {
+                val admin = call.wajibAdmin(sesi) ?: return@post
+                call.aksi(Menu.Barang, "Barang dibuka lagi.") { aturTutup(call.idWajib(), admin, tutup = false, l.notifikasi) }
             }
 
             // ---- Verifikasi identitas ----
@@ -202,18 +267,22 @@ private suspend fun ApplicationCall.aksi(menu: Menu, berhasil: String, tujuan: S
     respondRedirect("$tujuan?$kabar")
 }
 
+/** Jumlah pekerjaan yang menunggu di tiap menu. */
+private fun antreanAdmin(l: LayananAdmin): Map<Menu, Int> = mapOf(
+    Menu.Verifikasi to l.verifikasi.antrean().size,
+    Menu.Bukti to l.pesanan.antreanBukti().size,
+    Menu.Pencairan to l.pencairan.antrean().size,
+    Menu.Kerusakan to l.pesanan.antreanKerusakan().size,
+    Menu.Bantuan to l.bantuan.daftarTerbuka().size,
+)
+
 /** Halaman lengkap dengan menu dan jumlah antrean di tiap menu. */
 private suspend fun io.ktor.server.routing.RoutingContext.halaman(
     l: LayananAdmin,
     menu: Menu,
     isi: kotlinx.html.FlowContent.() -> Unit,
 ) {
-    val jumlah = mapOf(
-        Menu.Verifikasi to l.verifikasi.antrean().size,
-        Menu.Bukti to l.pesanan.antreanBukti().size,
-        Menu.Kerusakan to l.pesanan.antreanKerusakan().size,
-        Menu.Bantuan to l.bantuan.daftarTerbuka().size,
-    )
+    val jumlah = antreanAdmin(l)
     val q = call.request.queryParameters
     call.respondHtml { kerangka(menu, jumlah, Kabar(q["info"], q["galat"]), isi) }
 }
