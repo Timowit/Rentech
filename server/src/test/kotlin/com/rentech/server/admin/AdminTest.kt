@@ -49,7 +49,7 @@ private const val SANDI = "sandi-admin-uji"
 private fun ujiDasbor(blok: suspend ApplicationTestBuilder.(api: HttpClient, browser: HttpClient) -> Unit) = testApplication {
     UjiDb.bersihkan()
     val k = UjiDb.konfigurasi()
-    application { modul(k, UjiDb.ds) }
+    application { modul(k, UjiDb.ds, hariIni = { java.time.LocalDate.of(2026, 11, 1) }) }
     val api = createClient { install(ContentNegotiation) { json(jsonRentech) } }
     val browser = createClient {
         install(HttpCookies)

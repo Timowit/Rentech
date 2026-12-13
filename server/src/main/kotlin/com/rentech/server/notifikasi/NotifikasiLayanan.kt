@@ -8,7 +8,7 @@ import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 val JENIS_NOTIFIKASI = setOf("diterima", "dana", "pesan", "pengingat", "ulasan", "terverifikasi", "ditolak")
 
 /** Tujuan sama dengan TujuanNotifikasi di aplikasi. */
-val TUJUAN_NOTIFIKASI = setOf("sewa_saya", "chat", "ulasan", "tidak")
+val TUJUAN_NOTIFIKASI = setOf("sewa_saya", "permintaan", "chat", "ulasan", "tidak")
 
 class NotifikasiLayanan {
     /** Ikut transaksi pemanggil kalau ada, supaya notifikasi tersimpan bersama perubahannya. */

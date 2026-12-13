@@ -1,21 +1,25 @@
 package com.rentech.server.barang
 
 import com.rentech.server.Gagal
+import com.rentech.server.ZONA_WIB
 import com.rentech.server.akun.penggunaId
 import com.rentech.server.db.Barang
 import com.rentech.server.db.FotoBarang
 import com.rentech.server.db.Kategori
 import com.rentech.server.db.Pengguna
 import com.rentech.server.db.Pesanan
+import com.rentech.server.db.Ulasan
 import com.rentech.server.foto.Penyimpanan
 import com.rentech.server.foto.fotoBerurutan
 import com.rentech.server.foto.terimaMultipart
 import com.rentech.server.pesanan.STATUS_MEMBLOKIR
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.auth.authenticate
+import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
+import io.ktor.server.routing.patch
 import io.ktor.server.routing.post
 import kotlinx.serialization.Serializable
 import org.jetbrains.exposed.v1.core.JoinType
@@ -34,6 +38,7 @@ import org.jetbrains.exposed.v1.jdbc.insertAndGetId
 import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import org.jetbrains.exposed.v1.jdbc.update
 import java.time.LocalDate
 
 @Serializable
@@ -55,13 +60,31 @@ data class BarangDto(
     val lat: Double,
     val lon: Double,
     val pemilik: PenggunaRingkasDto,
+    /** false = disembunyikan pemilik: tidak muncul di pencarian dan tidak bisa dipesan. */
+    val tersedia: Boolean,
 )
 
 /** Sama dengan pilihanKondisi di aplikasi dan check di V4__kondisi_barang.sql. */
 val KONDISI_BARANG = listOf("Baru", "Sangat baik", "Baik")
 
 @Serializable
-data class ProfilPemilikDto(val pemilik: PenggunaRingkasDto, val barang: List<BarangDto>)
+data class UlasanDto(val dari: String, val bintang: Int, val isi: String, val tanggal: String, val barang: String)
+
+/** [rating] = rata-rata bintang dari penyewa, null kalau belum ada ulasan. [ulasan] terbaru dulu. */
+@Serializable
+data class ProfilPemilikDto(val pemilik: PenggunaRingkasDto, val barang: List<BarangDto>, val rating: Double?, val ulasan: List<UlasanDto>)
+
+/** Isian PATCH /barang/{id}. Kolom yang tidak dikirim tidak berubah. */
+@Serializable
+data class UbahBarang(
+    val nama: String? = null,
+    val hargaPerHari: Long? = null,
+    val deposit: Long? = null,
+    val kelengkapan: String? = null,
+    val kondisi: String? = null,
+    val lokasi: String? = null,
+    val tersedia: Boolean? = null,
+)
 
 fun urlFoto(path: String?) = path?.let { "/foto/$it" }
 
@@ -72,12 +95,12 @@ fun ringkas(r: ResultRow) = PenggunaRingkasDto(
     terverifikasi = r[Pengguna.statusVerifikasi] == "terverifikasi",
 )
 
-/** Barang beserta kategori, pemilik, dan fotonya, sesuai filter. Harus dipanggil di dalam transaksi. */
-fun daftarBarang(filter: Op<Boolean>): List<BarangDto> {
+/** Barang beserta kategori, pemilik, dan fotonya, sesuai filter. Barang yang disembunyikan hanya ikut kalau [semua]. Harus dipanggil di dalam transaksi. */
+fun daftarBarang(filter: Op<Boolean>, semua: Boolean = false): List<BarangDto> {
     val baris = Barang
         .join(Kategori, JoinType.INNER, Barang.kategori, Kategori.id)
         .join(Pengguna, JoinType.INNER, Barang.pemilik, Pengguna.id)
-        .selectAll().where { filter and (Barang.tersedia eq true) }
+        .selectAll().where { if (semua) filter else filter and (Barang.tersedia eq true) }
         .orderBy(Barang.id, SortOrder.ASC)
         .toList()
     val ids = baris.map { it[Barang.id].value }
@@ -100,11 +123,13 @@ fun daftarBarang(filter: Op<Boolean>): List<BarangDto> {
             lat = it[Barang.lat],
             lon = it[Barang.lon],
             pemilik = ringkas(it),
+            tersedia = it[Barang.tersedia],
         )
     }
 }
 
-fun barangAtau404(id: Int): BarangDto = transaction { daftarBarang(Barang.id eq id).firstOrNull() }
+/** [semua] = true untuk barang yang sudah terkait pesanan atau chat, yang tetap perlu tampil walau disembunyikan. */
+fun barangAtau404(id: Int, semua: Boolean = false): BarangDto = transaction { daftarBarang(Barang.id eq id, semua).firstOrNull() }
     ?: throw Gagal(HttpStatusCode.NotFound, "Barang tidak ditemukan")
 
 /** Pastikan pengguna sudah lolos verifikasi identitas sebelum bertransaksi. */
@@ -155,12 +180,31 @@ fun Route.rutBarang(penyimpanan: Penyimpanan) {
         val id = call.parameters["id"]?.toIntOrNull() ?: throw Gagal(HttpStatusCode.NotFound, "Pemilik tidak ditemukan")
         val profil = transaction {
             val p = Pengguna.selectAll().where { Pengguna.id eq id }.firstOrNull() ?: throw Gagal(HttpStatusCode.NotFound, "Pemilik tidak ditemukan")
-            ProfilPemilikDto(ringkas(p), daftarBarang(Barang.pemilik eq id))
+            val ulasan = ulasanDariPenyewa(id)
+            ProfilPemilikDto(
+                ringkas(p), daftarBarang(Barang.pemilik eq id),
+                rating = ulasan.takeIf { it.isNotEmpty() }?.map { it.bintang }?.average(),
+                ulasan = ulasan,
+            )
         }
         call.respond(profil)
     }
 
     authenticate("app") {
+        /** Semua barang milik akun ini, termasuk yang disembunyikan. */
+        get("/barang-saya") {
+            val id = call.penggunaId()
+            call.respond(transaction { daftarBarang(Barang.pemilik eq id, semua = true) })
+        }
+
+        patch("/barang/{id}") {
+            val saya = call.penggunaId()
+            val id = call.parameters["id"]?.toIntOrNull() ?: throw Gagal(HttpStatusCode.NotFound, "Barang tidak ditemukan")
+            if (barangAtau404(id, semua = true).pemilik.id != saya) throw Gagal(HttpStatusCode.Forbidden, "Hanya pemilik yang bisa mengubah barang ini")
+            ubahBarang(id, call.receive<UbahBarang>())
+            call.respond(barangAtau404(id, semua = true))
+        }
+
         post("/barang") {
             val id = call.penggunaId()
             pastikanTerverifikasi(id)
@@ -198,6 +242,46 @@ fun Route.rutBarang(penyimpanan: Penyimpanan) {
                 baru
             }
             call.respond(HttpStatusCode.Created, barangAtau404(barangId))
+        }
+    }
+}
+
+/** Ulasan penyewa tentang seorang pemilik, terbaru dulu. Harus dipanggil di dalam transaksi. */
+private fun ulasanDariPenyewa(pemilikId: Int): List<UlasanDto> = Ulasan
+    .join(Pesanan, JoinType.INNER, Ulasan.pesanan, Pesanan.id)
+    .join(Barang, JoinType.INNER, Pesanan.barang, Barang.id)
+    .join(Pengguna, JoinType.INNER, Ulasan.dari, Pengguna.id)
+    .selectAll().where { (Ulasan.untuk eq pemilikId) and (Barang.pemilik eq pemilikId) }
+    .orderBy(Ulasan.id, SortOrder.DESC)
+    .map {
+        UlasanDto(
+            dari = it[Pengguna.nama],
+            bintang = it[Ulasan.bintang].toInt(),
+            isi = it[Ulasan.isi],
+            tanggal = it[Ulasan.dibuat].atZoneSameInstant(ZONA_WIB).toLocalDate().toString(),
+            barang = it[Barang.nama],
+        )
+    }
+
+private fun ubahBarang(id: Int, u: UbahBarang) {
+    fun salah(pesan: String): Nothing = throw Gagal(HttpStatusCode.BadRequest, pesan)
+    val namaBaru = u.nama?.trim()
+    if (namaBaru != null && namaBaru.isEmpty()) salah("Nama barang tidak boleh kosong")
+    if (u.hargaPerHari != null && u.hargaPerHari <= 0) salah("Harga per hari tidak valid")
+    if (u.deposit != null && u.deposit < 0) salah("Deposit tidak valid")
+    if (u.kondisi != null && u.kondisi !in KONDISI_BARANG) salah("Kondisi barang tidak dikenal")
+    val kecamatanBaru = u.lokasi?.let { kecamatan(it) ?: salah("Pilih kecamatan dari daftar") }
+    if (u == UbahBarang()) return
+    // Harga dan deposit pesanan yang sudah ada tidak ikut berubah: nilainya disalin ke pesanan saat dibuat.
+    transaction {
+        Barang.update({ Barang.id eq id }) {
+            if (namaBaru != null) it[nama] = namaBaru
+            if (u.hargaPerHari != null) it[hargaPerHari] = u.hargaPerHari
+            if (u.deposit != null) it[deposit] = u.deposit
+            if (u.kelengkapan != null) it[kelengkapan] = u.kelengkapan.trim()
+            if (u.kondisi != null) it[kondisi] = u.kondisi
+            if (kecamatanBaru != null) { it[lokasi] = kecamatanBaru.nama; it[lat] = kecamatanBaru.lat; it[lon] = kecamatanBaru.lon }
+            if (u.tersedia != null) it[tersedia] = u.tersedia
         }
     }
 }

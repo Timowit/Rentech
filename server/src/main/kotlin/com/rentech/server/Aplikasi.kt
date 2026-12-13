@@ -42,6 +42,7 @@ import com.rentech.server.verifikasi.VerifikasiLayanan
 import com.rentech.server.verifikasi.rutVerifikasi
 import com.rentech.server.db.migrasi
 import org.jetbrains.exposed.v1.jdbc.Database
+import java.time.LocalDate
 import javax.sql.DataSource
 
 /** Kegagalan yang boleh dilihat klien: status HTTP beserta pesan berbahasa Indonesia. */
@@ -67,14 +68,19 @@ fun Application.modulDasar() {
 }
 
 /** Seluruh server: modul dasar ditambah semua rute yang memakai database. */
-fun Application.modul(k: Konfigurasi, db: DataSource, pengirim: PengirimPesan? = pengirimDariKonfigurasi(k)) {
+fun Application.modul(
+    k: Konfigurasi,
+    db: DataSource,
+    pengirim: PengirimPesan? = pengirimDariKonfigurasi(k),
+    hariIni: () -> LocalDate = { LocalDate.now(ZONA_WIB) },
+) {
     Database.connect(db)
     modulDasar()
     pasangAuth(k)
     val penyimpanan = Penyimpanan(k.fotoDir)
     val notifikasi = NotifikasiLayanan()
     val verifikasi = VerifikasiLayanan(penyimpanan, notifikasi)
-    val pesanan = PesananLayanan(penyimpanan, notifikasi)
+    val pesanan = PesananLayanan(penyimpanan, notifikasi, hariIni)
     val bantuan = BantuanLayanan()
     routing {
         rutAkun(k, LayananKode(k, pengirim))
@@ -85,7 +91,7 @@ fun Application.modul(k: Konfigurasi, db: DataSource, pengirim: PengirimPesan? =
         rutPesanan(pesanan)
         rutPendapatan()
         rutUlasan()
-        rutPesan()
+        rutPesan(notifikasi)
         rutNotifikasi()
         rutBantuan(bantuan)
         rutDaftarTunggu()

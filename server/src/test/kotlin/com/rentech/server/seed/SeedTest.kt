@@ -55,6 +55,16 @@ class SeedTest {
     }
 
     @Test
+    fun `akun contoh tidak memakai foto profil`() {
+        val k = UjiDb.konfigurasi()
+        ujiAplikasi(k) { klien ->
+            klien.get("/sehat")
+            seed(k)
+            assertEquals("0", nilaiDb("select count(*) from pengguna where foto is not null"))
+        }
+    }
+
+    @Test
     fun `antrean verifikasi dan notifikasi contoh terisi`() {
         val k = UjiDb.konfigurasi()
         ujiAplikasi(k) { klien ->

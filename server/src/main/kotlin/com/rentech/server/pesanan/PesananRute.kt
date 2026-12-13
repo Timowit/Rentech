@@ -26,6 +26,7 @@ fun Route.rutPesanan(layanan: PesananLayanan) = authenticate("app") {
         get("/masuk") { call.respond(layanan.masukUntukPemilik(call.penggunaId())) }
         post("/{id}/terima") { call.respond(layanan.terima(call.idPesanan(), call.penggunaId())) }
         post("/{id}/tolak") { call.respond(layanan.tolak(call.idPesanan(), call.penggunaId())) }
+        post("/{id}/batal") { call.respond(layanan.batalkan(call.idPesanan(), call.penggunaId())) }
         post("/{id}/bukti") {
             val id = call.idPesanan()
             val penyewa = call.penggunaId()

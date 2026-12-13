@@ -59,3 +59,17 @@ tasks.register<JavaExec>("seed") {
     classpath = sourceSets["main"].runtimeClasspath
     mainClass.set("com.rentech.server.seed.SeedKt")
 }
+
+tasks.register<JavaExec>("jalanLokal") {
+    group = "rentech"
+    description = "Jalankan server di http://localhost:8080 dengan PostgreSQL lokal dan data contoh. Tidak perlu memasang database."
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("com.rentech.server.lokal.JalanLokalKt")
+    environment("DATABASE_URL", "postgresql://postgres:postgres@localhost:54329/postgres")
+    environment("JWT_SECRET", "hanya-untuk-pengembangan-lokal")
+    environment("OTP_DEV", "true")
+    environment("FOTO_DIR", "data-lokal/foto")
+    environment("ADMIN_EMAIL", "admin@rentech.test")
+    environment("ADMIN_SANDI", "rentech123")
+    environment("PORT", "8080")
+}

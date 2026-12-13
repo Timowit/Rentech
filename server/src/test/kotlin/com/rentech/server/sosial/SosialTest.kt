@@ -96,10 +96,10 @@ class SosialTest {
         val punyaPenyewa = klien.get("/notifikasi") { bearerAuth(penyewa) }.body<List<NotifikasiDto>>()
         assertTrue(punyaPenyewa.none { it.judul == "Untuk pemilik" })
         assertTrue(punyaPenyewa.isNotEmpty())
-        val milikPemilik = klien.get("/notifikasi") { bearerAuth(pemilik) }.body<List<NotifikasiDto>>().single()
+        val milikPemilik = klien.get("/notifikasi") { bearerAuth(pemilik) }.body<List<NotifikasiDto>>().single { it.judul == "Untuk pemilik" }
         assertEquals(HttpStatusCode.NotFound, klien.postJson("/notifikasi/${milikPemilik.id}/dibaca", penyewa, emptyMap()).status)
         klien.postJson("/notifikasi/dibaca-semua", penyewa, emptyMap())
         assertTrue(klien.get("/notifikasi") { bearerAuth(penyewa) }.body<List<NotifikasiDto>>().all { it.dibaca })
-        assertEquals(false, klien.get("/notifikasi") { bearerAuth(pemilik) }.body<List<NotifikasiDto>>().single().dibaca)
+        assertTrue(klien.get("/notifikasi") { bearerAuth(pemilik) }.body<List<NotifikasiDto>>().none { it.dibaca })
     }
 }

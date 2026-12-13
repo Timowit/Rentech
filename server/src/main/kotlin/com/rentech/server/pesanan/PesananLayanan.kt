@@ -1,6 +1,7 @@
 package com.rentech.server.pesanan
 
 import com.rentech.server.Gagal
+import com.rentech.server.ZONA_WIB
 import com.rentech.server.akun.pastikanAdmin
 import com.rentech.server.barang.BarangDto
 import com.rentech.server.barang.PenggunaRingkasDto
@@ -10,6 +11,7 @@ import com.rentech.server.barang.ringkas
 import com.rentech.server.db.Barang
 import com.rentech.server.db.Pengguna
 import com.rentech.server.db.Pesanan
+import com.rentech.server.db.Ulasan
 import com.rentech.server.foto.Penyimpanan
 import com.rentech.server.notifikasi.NotifikasiLayanan
 import com.rentech.server.rupiah
@@ -40,6 +42,9 @@ const val BIAYA_ANTAR = 25_000L
 
 /** Pesanan dengan status ini memakai tanggal barang. */
 val STATUS_MEMBLOKIR = listOf("menunggu_pemilik", "diterima_pemilik", "berjalan")
+
+private val BISA_DIBATALKAN = listOf("menunggu_pemilik", "diterima_pemilik")
+private val DANA_BELUM_MASUK = listOf("belum", "tunai")
 
 @Serializable
 data class PesananMasuk(
@@ -76,6 +81,10 @@ data class PesananDto(
     /** Usulan pemilik saat sengketa, atau potongan final setelah diputuskan tim Rentech. */
     val potonganDeposit: Long,
     val laporanKerusakan: String?,
+    val diulasPenyewa: Boolean,
+    val diulasPemilik: Boolean,
+    /** Rata-rata bintang penyewa dari para pemilik, null kalau belum ada. */
+    val ratingPenyewa: Double?,
 )
 
 /** Pesanan beserta path privat foto bukti transfernya, khusus dasbor admin. */
@@ -87,13 +96,19 @@ data class KerusakanAntreanDto(val pesanan: PesananDto, val pemilik: String, val
 /** Isian pemilik saat barang kembali. */
 data class Pengembalian(val baik: Boolean, val catatan: String?, val potongan: Long, val foto: List<ByteArray>)
 
-class PesananLayanan(private val penyimpanan: Penyimpanan, private val notifikasi: NotifikasiLayanan) {
+class PesananLayanan(
+    private val penyimpanan: Penyimpanan,
+    private val notifikasi: NotifikasiLayanan,
+    /** Diganti di tes supaya tanggal contoh tidak kedaluwarsa. */
+    private val hariIni: () -> LocalDate = { LocalDate.now(ZONA_WIB) },
+) {
 
     fun buat(penyewaId: Int, m: PesananMasuk): PesananDto {
         pastikanTerverifikasi(penyewaId)
         val mulai = tanggal(m.mulai)
         val selesai = tanggal(m.selesai)
         if (!selesai.isAfter(mulai)) throw Gagal(HttpStatusCode.BadRequest, "Tanggal selesai harus setelah tanggal mulai")
+        if (mulai.isBefore(hariIni())) throw Gagal(HttpStatusCode.BadRequest, "Tanggal mulai sudah lewat")
         if (m.metode !in setOf("transfer", "tunai")) throw Gagal(HttpStatusCode.BadRequest, "Metode pembayaran tidak dikenal")
         if (m.slot !in 0..2) throw Gagal(HttpStatusCode.BadRequest, "Slot waktu tidak dikenal")
         val barang = barangAtau404(m.barangId)
@@ -129,6 +144,7 @@ class PesananLayanan(private val penyimpanan: Penyimpanan, private val notifikas
                 it[statusDana] = if (m.metode == "tunai") "tunai" else "belum"
             }.value
         }
+        notifikasi.kirim(barang.pemilik.id, "pesan", "Permintaan sewa baru", "${barang.nama} · ${rentang(mulai, selesai)}", "permintaan")
         return satu(id)
     }
 
@@ -139,6 +155,27 @@ class PesananLayanan(private val penyimpanan: Penyimpanan, private val notifikas
     fun terima(pesananId: Int, pemilikId: Int) = putuskanPemilik(pesananId, pemilikId, "diterima_pemilik")
 
     fun tolak(pesananId: Int, pemilikId: Int) = putuskanPemilik(pesananId, pemilikId, "ditolak_pemilik")
+
+    /**
+     * Penyewa membatalkan sebelum barang diterima. Kalau bukti transfer sudah dikirim, uangnya mungkin sudah masuk,
+     * jadi pembatalan dan pengembalian dana diurus tim Rentech lewat Bantuan.
+     */
+    fun batalkan(pesananId: Int, penyewaId: Int): PesananDto {
+        transaction {
+            val p = baris(pesananId)
+            if (p[Pesanan.penyewa].value != penyewaId) throw Gagal(HttpStatusCode.NotFound, "Pesanan tidak ditemukan")
+            if (p[Pesanan.statusDana] !in DANA_BELUM_MASUK) {
+                throw Gagal(HttpStatusCode.Conflict, "Bukti transfer sudah dikirim. Hubungi tim Rentech lewat Bantuan untuk membatalkan.")
+            }
+            // Syarat diulang di update supaya aman kalau pemilik atau admin mengubah pesanan pada saat bersamaan.
+            val berubah = Pesanan.update({
+                (Pesanan.id eq pesananId) and (Pesanan.status inList BISA_DIBATALKAN) and (Pesanan.statusDana inList DANA_BELUM_MASUK)
+            }) { it[status] = "dibatalkan" }
+            if (berubah == 0) throw Gagal(HttpStatusCode.Conflict, "Pesanan ini sudah tidak bisa dibatalkan")
+            notifikasi.kirim(pemilikBarang(p), "pesan", "Penyewa membatalkan pesanan", "${namaBarang(p)} · ${rentang(p)}", "permintaan")
+        }
+        return satu(pesananId)
+    }
 
     fun kirimBukti(pesananId: Int, penyewaId: Int, bukti: ByteArray): PesananDto {
         val p = baris(pesananId)
@@ -180,6 +217,9 @@ class PesananLayanan(private val penyimpanan: Penyimpanan, private val notifikas
                     penyewaId, "dana", "Bukti transfer sudah diperiksa",
                     "${rupiah(p[Pesanan.total])} ditahan Rentech sampai barang kamu terima.", "sewa_saya",
                 )
+                if (p[Pesanan.status] in STATUS_MEMBLOKIR) {
+                    notifikasi.kirim(pemilikBarang(p), "dana", "Dana sewa sudah ditahan Rentech", "${namaBarang(p)} · ${rentang(p)}", "permintaan")
+                }
             } else {
                 val teks = alasan?.trim()?.takeIf { it.isNotEmpty() } ?: throw Gagal(HttpStatusCode.BadRequest, "Tulis alasan bukti tidak sesuai")
                 Pesanan.update({ Pesanan.id eq pesananId }) { it[statusDana] = "belum"; it[alasanBukti] = teks }
@@ -210,6 +250,7 @@ class PesananLayanan(private val penyimpanan: Penyimpanan, private val notifikas
                 it[fotoSerah] = path
                 if (p[Pesanan.statusDana] == "ditahan") it[statusDana] = "diteruskan"
             }
+            notifikasi.kirim(pemilikBarang(p), "diterima", "Penyewa sudah menerima barang", "${namaBarang(p)} · ${rentang(p)}", "permintaan")
         }
         return satu(pesananId)
     }
@@ -345,9 +386,11 @@ class PesananLayanan(private val penyimpanan: Penyimpanan, private val notifikas
             .selectAll().where { filter }
             .orderBy(Pesanan.id, SortOrder.DESC)
             .map { r ->
+                val barang = barangAtau404(r[Pesanan.barang].value, semua = true)
+                val penulisUlasan = Ulasan.select(Ulasan.dari).where { Ulasan.pesanan eq r[Pesanan.id] }.map { it[Ulasan.dari].value }
                 PesananDto(
                     id = r[Pesanan.id].value,
-                    barang = barangAtau404(r[Pesanan.barang].value),
+                    barang = barang,
                     penyewa = ringkas(r),
                     mulai = r[Pesanan.mulai].toString(),
                     selesai = r[Pesanan.selesai].toString(),
@@ -367,10 +410,18 @@ class PesananLayanan(private val penyimpanan: Penyimpanan, private val notifikas
                     statusDeposit = r[Pesanan.statusDeposit],
                     potonganDeposit = r[Pesanan.potonganDeposit],
                     laporanKerusakan = r[Pesanan.laporanKerusakan],
+                    diulasPenyewa = r[Pesanan.penyewa].value in penulisUlasan,
+                    diulasPemilik = barang.pemilik.id in penulisUlasan,
+                    ratingPenyewa = ratingPenyewa(r[Pesanan.penyewa].value),
                 )
             }
     }
 }
+
+/** Hanya ulasan yang ia terima sebagai penyewa. Harus dipanggil di dalam transaksi. */
+private fun ratingPenyewa(id: Int): Double? = Ulasan.join(Pesanan, JoinType.INNER, Ulasan.pesanan, Pesanan.id)
+    .select(Ulasan.bintang).where { (Ulasan.untuk eq id) and (Pesanan.penyewa eq id) }
+    .map { it[Ulasan.bintang].toInt() }.takeIf { it.isNotEmpty() }?.average()
 
 private fun tanggal(s: String): LocalDate =
     runCatching { LocalDate.parse(s) }.getOrElse { throw Gagal(HttpStatusCode.BadRequest, "Format tanggal harus YYYY-MM-DD") }

@@ -101,11 +101,12 @@ private fun wib(tanggal: LocalDate, jam: Int, menit: Int = 0): OffsetDateTime =
 
 private fun isiContoh(penyimpanan: Penyimpanan) {
     // Akun contoh. Desain tidak memakai nama orang sungguhan, jadi namanya juga umum.
-    val penyewa = akun("penyewa@rentech.test", "Penyewa contoh", fotoSeed(penyimpanan, "avatar_1"), "terverifikasi")
-    val pemilik = akun("pemilik@rentech.test", "Pemilik contoh", fotoSeed(penyimpanan, "avatar_2"), "terverifikasi")
+    // Tanpa foto profil: aplikasi menampilkan huruf pertama nama.
+    val penyewa = akun("penyewa@rentech.test", "Penyewa contoh", null, "terverifikasi")
+    val pemilik = akun("pemilik@rentech.test", "Pemilik contoh", null, "terverifikasi")
     Pengguna.update({ Pengguna.id eq pemilik }) { it[peranAktif] = "pemilik" }
-    val penyewa2 = akun("penyewa2@rentech.test", "Penyewa contoh 2", fotoSeed(penyimpanan, "avatar_3"), "terverifikasi")
-    val penyewa3 = akun("penyewa3@rentech.test", "Penyewa contoh 3", fotoSeed(penyimpanan, "avatar_4"), "terverifikasi")
+    val penyewa2 = akun("penyewa2@rentech.test", "Penyewa contoh 2", null, "terverifikasi")
+    val penyewa3 = akun("penyewa3@rentech.test", "Penyewa contoh 3", null, "terverifikasi")
     val diperiksa = akun("diperiksa@rentech.test", "Akun contoh diperiksa", null, "diperiksa")
     val ditolak = akun("ditolak@rentech.test", "Akun contoh ditolak", null, "ditolak")
 
@@ -179,14 +180,14 @@ private fun isiContoh(penyimpanan: Penyimpanan) {
         it[dari] = penyewa2
         it[untuk] = pemilik
         it[bintang] = 5.toShort()
-        it[isi] = "Kamera bersih dan sesuai foto. Serah terima di Kemang tepat waktu."
+        it[isi] = "Kamera bersih dan sesuai foto. Serah terima di Medan Baru tepat waktu."
     }
 
     // Percakapan kamera (percakapanSewa di ChatPemilikScreen.kt).
     val hariIni = LocalDate.now(ZONA_WIB)
     listOf(
         Triple(pemilik, "Halo, pesanan kameranya sudah saya terima. Mau diambil jam berapa?", 9 to 20),
-        Triple(penyewa, "Jam 10 pagi bisa? Saya ambil sendiri ke Kemang.", 9 to 24),
+        Triple(penyewa, "Jam 10 pagi bisa? Saya ambil sendiri ke Medan Baru.", 9 to 24),
         Triple(pemilik, "Bisa. Kameranya sudah saya cas penuh dan kartu memorinya sudah dikosongkan.", 9 to 31),
         Triple(penyewa, "Siap, terima kasih!", 9 to 32),
     ).forEach { (dari, teks, waktu) ->

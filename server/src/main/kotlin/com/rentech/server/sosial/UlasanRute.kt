@@ -21,23 +21,27 @@ import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 
 @Serializable data class UlasanMasuk(val bintang: Int, val isi: String = "")
 
+/** Dua arah: penyewa mengulas pemilik, dan setelah sewa selesai pemilik mengulas penyewa. */
 fun Route.rutUlasan() = authenticate("app") {
     post("/pesanan/{id}/ulasan") {
         val pesananId = call.parameters["id"]?.toIntOrNull() ?: throw Gagal(HttpStatusCode.NotFound, "Pesanan tidak ditemukan")
-        val penyewa = call.penggunaId()
+        val saya = call.penggunaId()
         val u = call.receive<UlasanMasuk>()
         if (u.bintang !in 1..5) throw Gagal(HttpStatusCode.BadRequest, "Pilih 1 sampai 5 bintang")
         transaction {
             val p = Pesanan.selectAll().where { Pesanan.id eq pesananId }.firstOrNull()
-            if (p == null || p[Pesanan.penyewa].value != penyewa) throw Gagal(HttpStatusCode.NotFound, "Pesanan tidak ditemukan")
+            if (p == null) throw Gagal(HttpStatusCode.NotFound, "Pesanan tidak ditemukan")
+            val penyewa = p[Pesanan.penyewa].value
+            val pemilik = Barang.select(Barang.pemilik).where { Barang.id eq p[Pesanan.barang] }.single()[Barang.pemilik].value
+            if (saya != penyewa && saya != pemilik) throw Gagal(HttpStatusCode.NotFound, "Pesanan tidak ditemukan")
+            if (saya == pemilik && p[Pesanan.status] != "selesai") throw Gagal(HttpStatusCode.Conflict, "Penyewa bisa diulas setelah sewa selesai")
             if (p[Pesanan.status] !in setOf("berjalan", "sengketa", "selesai")) throw Gagal(HttpStatusCode.Conflict, "Ulasan bisa diberikan setelah barang diterima")
-            val sudah = Ulasan.select(Ulasan.id).where { (Ulasan.pesanan eq pesananId) and (Ulasan.dari eq penyewa) }.any()
+            val sudah = Ulasan.select(Ulasan.id).where { (Ulasan.pesanan eq pesananId) and (Ulasan.dari eq saya) }.any()
             if (sudah) throw Gagal(HttpStatusCode.Conflict, "Kamu sudah memberi ulasan untuk sewa ini")
-            val pemilik = Barang.select(Barang.pemilik).where { Barang.id eq p[Pesanan.barang] }.single()[Barang.pemilik]
             Ulasan.insert {
                 it[pesanan] = pesananId
-                it[dari] = penyewa
-                it[untuk] = pemilik
+                it[dari] = saya
+                it[untuk] = if (saya == penyewa) pemilik else penyewa
                 it[bintang] = u.bintang.toShort()
                 it[isi] = u.isi.trim()
             }

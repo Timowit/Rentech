@@ -41,7 +41,8 @@ fun ujiAplikasi(
     blok: suspend ApplicationTestBuilder.(HttpClient) -> Unit,
 ) = testApplication {
     UjiDb.bersihkan()
-    application { modul(k, UjiDb.ds, pengirim) }
+    // Tanggal contoh di tes ada di Desember 2026.
+    application { modul(k, UjiDb.ds, pengirim, hariIni = { java.time.LocalDate.of(2026, 11, 1) }) }
     val klien = createClient { install(ContentNegotiation) { json(jsonRentech) } }
     blok(klien)
 }
